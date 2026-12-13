@@ -70,7 +70,7 @@ function teamId(value: string): TeamId | null {
   return value === 'EMBER' || value === 'TIDE' ? value : null;
 }
 
-export class ArenaRoom extends Room<ArenaStateType> {
+export class ArenaRoom extends Room<{ state: ArenaStateType }> {
   maxClients: number = ARENA.maxPlayers;
   maxMessagesPerSecond = 60;
   state = new ArenaState();
