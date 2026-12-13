@@ -1,3 +1,4 @@
+
 import { Callbacks, Client } from '@colyseus/sdk';
 import type { PlayerInput } from '../../../../packages/shared/src/movement.js';
 import type { WeaponId } from '../../../../packages/shared/src/weapons.js';
@@ -119,10 +120,13 @@ export interface RoomBrowserSession {
 function parseRoomEntry(raw: unknown): RoomBrowserEntry | null {
   if (typeof raw !== 'object' || raw === null) return null;
   const value = raw as Record<string, unknown>;
+
   if (typeof value.roomId !== 'string' || !value.roomId) return null;
+
   const metadata = typeof value.metadata === 'object' && value.metadata !== null
     ? value.metadata as Record<string, unknown>
     : {};
+
   return {
     roomId: value.roomId,
     clients: Math.max(0, Number(value.clients) || Number(metadata.playerCount) || 0),
@@ -140,36 +144,56 @@ export async function connectRoomBrowser(
   const lobby = await client.joinOrCreate('lobby', { filter: { name: 'nexora_arena' } });
   const rooms = new Map<string, RoomBrowserEntry>();
   let intentionalLeave = false;
-  const publish = (): void => onRooms([...rooms.values()].sort((a, b) => b.clients - a.clients));
+
+  const publish = (): void => {
+    onRooms([...rooms.values()].sort((a, b) => b.clients - a.clients));
+  };
 
   lobby.onMessage('rooms', (payload: unknown) => {
     rooms.clear();
+
     if (Array.isArray(payload)) {
       for (const item of payload) {
         const parsed = parseRoomEntry(item);
         if (parsed) rooms.set(parsed.roomId, parsed);
       }
     }
+
     publish();
   });
+
   lobby.onMessage('+', (payload: unknown) => {
     if (!Array.isArray(payload) || payload.length < 2) return;
+
     const parsed = parseRoomEntry(payload[1]);
     if (parsed) rooms.set(String(payload[0]), parsed);
+
     publish();
   });
+
   lobby.onMessage('-', (roomId: unknown) => {
     if (typeof roomId === 'string') rooms.delete(roomId);
     publish();
   });
-  lobby.onError((_code: number, message: unknown) => onError(typeof message === 'string' && message ? message : 'Sunucu listesine bağlanılamadı.'));
+
+  lobby.onError((_code: number, message: unknown) => {
+    onError(
+      typeof message === 'string' && message
+        ? message
+        : 'Sunucu listesine bağlanılamadı.',
+    );
+  });
+
   lobby.onLeave(() => {
-    if (!intentionalLeave) onError('Sunucu listesi bağlantısı kapandı.');
+    if (!intentionalLeave) {
+      onError('Sunucu listesi bağlantısı kapandı.');
+    }
   });
 
   return {
     refresh: () => lobby.send('filter', { name: 'nexora_arena' }),
-    leave: async () => {
+
+    leave: async (): Promise<void> => {
       intentionalLeave = true;
       await lobby.leave();
     },
@@ -182,22 +206,31 @@ export async function connectArena(
   request: ArenaJoinRequest = { type: 'quick' },
 ): Promise<ArenaSession> {
   const client = new Client(SERVER_URL);
-  const baseOptions = { name, gameMode: 'relay-clash', mapId: 'dustline-09' };
+
+  const baseOptions = {
+    name,
+    gameMode: 'relay-clash',
+    mapId: 'dustline-09',
+  };
+
   const room = request.type === 'create'
     ? await client.create('nexora_arena', {
-      ...baseOptions,
-      serverName: request.serverName,
-      maxPlayers: request.maxPlayers,
-      visibility: request.visibility,
-    })
+        ...baseOptions,
+        serverName: request.serverName,
+        maxPlayers: request.maxPlayers,
+        visibility: request.visibility,
+      })
     : request.type === 'join'
       ? await client.joinById(request.roomId, { name })
       : await client.joinOrCreate('nexora_arena', baseOptions);
+
   const callbacks = Callbacks.get(room);
   const players = new Map<string, PlayerSnapshot>();
   let intentionalLeave = false;
 
-  const publish = (): void => handlers.onPlayersChanged([...players.values()]);
+  const publish = (): void => {
+    handlers.onPlayersChanged([...players.values()]);
+  };
 
   const addPlayer = (player: PlayerSchemaLike, id: string): void => {
     if (players.has(id)) return;
@@ -224,31 +257,63 @@ export async function connectArena(
       isReloading: player.isReloading,
       isRespawning: player.isRespawning,
     };
+
     players.set(id, snapshot);
 
     const fields = [
-      'name', 'team', 'credits', 'hasPurchased', 'specialistWeaponId', 'x', 'y', 'z', 'yaw', 'pitch', 'accent', 'health', 'score', 'kills',
-      'weaponId', 'ammoInMagazine', 'reserveAmmo', 'isReloading', 'isRespawning',
+      'name',
+      'team',
+      'credits',
+      'hasPurchased',
+      'specialistWeaponId',
+      'x',
+      'y',
+      'z',
+      'yaw',
+      'pitch',
+      'accent',
+      'health',
+      'score',
+      'kills',
+      'weaponId',
+      'ammoInMagazine',
+      'reserveAmmo',
+      'isReloading',
+      'isRespawning',
     ] as const;
+
     for (const field of fields) {
-      callbacks.listen(player as never, field as never, ((value: unknown) => {
-        (snapshot as unknown as Record<string, unknown>)[field] = value;
-        publish();
-      }) as never);
+      callbacks.listen(
+        player as never,
+        field as never,
+        ((value: unknown) => {
+          (snapshot as unknown as Record<string, unknown>)[field] = value;
+          publish();
+        }) as never,
+      );
     }
+
     publish();
   };
 
   callbacks.onAdd('players', addPlayer as never);
-  callbacks.onRemove('players', (_player: unknown, id: string) => {
+
+  // FIX 1: Colyseus callback anahtarı unknown olabilir.
+  callbacks.onRemove('players', (_player: unknown, id: unknown) => {
+    if (typeof id !== 'string') return;
+
     players.delete(id);
     publish();
   });
 
-  const statePlayers = (room.state as unknown as { players?: Map<string, PlayerSchemaLike> }).players;
+  const statePlayers = (
+    room.state as unknown as { players?: Map<string, PlayerSchemaLike> }
+  ).players;
+
   statePlayers?.forEach((player, id) => addPlayer(player, id));
 
   const stateLike = room.state as unknown as Record<string, unknown>;
+
   const readMatch = (): MatchSnapshot => ({
     phase: String(stateLike.phase ?? 'waiting'),
     roundNumber: Number(stateLike.roundNumber ?? 0),
@@ -258,36 +323,75 @@ export async function connectArena(
     relayProgress: Number(stateLike.relayProgress ?? 0),
     winningTeam: String(stateLike.winningTeam ?? ''),
   });
-  const publishMatch = (): void => handlers.onMatchChanged(readMatch());
-  for (const field of ['phase', 'roundNumber', 'emberRounds', 'tideRounds', 'remainingMs', 'relayProgress', 'winningTeam']) {
+
+  const publishMatch = (): void => {
+    handlers.onMatchChanged(readMatch());
+  };
+
+  for (const field of [
+    'phase',
+    'roundNumber',
+    'emberRounds',
+    'tideRounds',
+    'remainingMs',
+    'relayProgress',
+    'winningTeam',
+  ]) {
     callbacks.listen(room.state as never, field as never, publishMatch as never);
   }
+
   publishMatch();
 
   room.onMessage('system', (payload: { kind?: string; name?: string }) => {
     const label = payload.name || 'A player';
-    handlers.onSystemMessage(payload.kind === 'leave' ? `${label} ayrıldı.` : `${label} arenaya katıldı.`);
+
+    handlers.onSystemMessage(
+      payload.kind === 'leave'
+        ? `${label} ayrıldı.`
+        : `${label} arenaya katıldı.`,
+    );
   });
-  room.onMessage('shot', (payload: ShotEffectPayload) => handlers.onShot(payload));
-  room.onMessage('combat', (payload: CombatEvent) => handlers.onCombat(payload));
-  room.onMessage('match', (payload: Record<string, unknown>) => handlers.onMatchEvent(payload));
-  room.onMessage('economy', (payload: Record<string, unknown>) => handlers.onEconomyEvent(payload));
-  room.onError((_code: number, message: string | undefined) => handlers.onConnectionError(message || 'Sunucu bağlantı hatası.'));
+
+  room.onMessage('shot', (payload: ShotEffectPayload) => {
+    handlers.onShot(payload);
+  });
+
+  room.onMessage('combat', (payload: CombatEvent) => {
+    handlers.onCombat(payload);
+  });
+
+  room.onMessage('match', (payload: Record<string, unknown>) => {
+    handlers.onMatchEvent(payload);
+  });
+
+  room.onMessage('economy', (payload: Record<string, unknown>) => {
+    handlers.onEconomyEvent(payload);
+  });
+
+  room.onError((_code: number, message: string | undefined) => {
+    handlers.onConnectionError(message || 'Sunucu bağlantı hatası.');
+  });
+
   room.onLeave(() => {
-    if (!intentionalLeave) handlers.onConnectionError('Sunucu bağlantısı kapandı.');
+    if (!intentionalLeave) {
+      handlers.onConnectionError('Sunucu bağlantısı kapandı.');
+    }
   });
 
   return {
     sessionId: room.sessionId,
     roomId: room.roomId,
+
     sendInput: (input) => room.send('input', input),
     sendFire: () => room.send('fire'),
     sendReload: () => room.send('reload'),
     selectWeapon: (weaponId) => room.send('selectWeapon', weaponId),
     buyWeapon: (weaponId) => room.send('buyWeapon', weaponId),
-    leave: () => {
+
+    // FIX 2: Promise<number> yerine Promise<void> döndür.
+    leave: async (): Promise<void> => {
       intentionalLeave = true;
-      return room.leave();
+      await room.leave();
     },
   };
 }
