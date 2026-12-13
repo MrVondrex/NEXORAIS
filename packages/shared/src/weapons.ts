@@ -1,0 +1,105 @@
+/** Fictional arcade energy weapons. These values are game-balance data, not real-world weapon specifications. */
+export const WEAPONS = {
+  pulsar: {
+    id: 'pulsar',
+    name: 'PULSAR',
+    role: 'BALANCED PULSE CARBINE',
+    damage: 22,
+    fireIntervalMs: 128,
+    magazineSize: 30,
+    reserveCapacity: 120,
+    reloadMs: 1450,
+    range: 72,
+    pellets: 1,
+    spread: 0.006,
+    recoilPitch: 0.014,
+    recoilYaw: 0.003,
+    recoilRecovery: 0.055,
+    automatic: true,
+    color: 0x62d9e8,
+  },
+  shard: {
+    id: 'shard',
+    name: 'SHARD',
+    role: 'CLOSE-RANGE PRISM ARRAY',
+    damage: 9,
+    fireIntervalMs: 590,
+    magazineSize: 8,
+    reserveCapacity: 48,
+    reloadMs: 1750,
+    range: 31,
+    pellets: 7,
+    spread: 0.052,
+    recoilPitch: 0.038,
+    recoilYaw: 0.012,
+    recoilRecovery: 0.075,
+    automatic: false,
+    color: 0xffa65c,
+  },
+  vector: {
+    id: 'vector',
+    name: 'VECTOR',
+    role: 'RAPID ENERGY REPEATER',
+    damage: 14,
+    fireIntervalMs: 82,
+    magazineSize: 42,
+    reserveCapacity: 168,
+    reloadMs: 1580,
+    range: 58,
+    pellets: 1,
+    spread: 0.018,
+    recoilPitch: 0.008,
+    recoilYaw: 0.002,
+    recoilRecovery: 0.06,
+    automatic: true,
+    color: 0x8ee6b7,
+  },
+  nova: {
+    id: 'nova',
+    name: 'NOVA',
+    role: 'HEAVY IMPACT EMITTER',
+    damage: 36,
+    fireIntervalMs: 430,
+    magazineSize: 12,
+    reserveCapacity: 60,
+    reloadMs: 1850,
+    range: 78,
+    pellets: 1,
+    spread: 0.008,
+    recoilPitch: 0.048,
+    recoilYaw: 0.007,
+    recoilRecovery: 0.07,
+    automatic: false,
+    color: 0xffcf70,
+  },
+  specter: {
+    id: 'specter',
+    name: 'SPECTER',
+    role: 'PRECISION PHASE BEAM',
+    damage: 72,
+    fireIntervalMs: 880,
+    magazineSize: 5,
+    reserveCapacity: 30,
+    reloadMs: 2050,
+    range: 105,
+    pellets: 1,
+    spread: 0.0012,
+    recoilPitch: 0.022,
+    recoilYaw: 0.003,
+    recoilRecovery: 0.045,
+    automatic: false,
+    color: 0x9bbcff,
+  },
+} as const;
+
+export type WeaponId = keyof typeof WEAPONS;
+export type WeaponDefinition = (typeof WEAPONS)[WeaponId];
+export const WEAPON_ORDER: readonly WeaponId[] = ['pulsar', 'shard', 'vector', 'nova', 'specter'];
+
+export function isWeaponId(value: unknown): value is WeaponId {
+  return typeof value === 'string' && Object.prototype.hasOwnProperty.call(WEAPONS, value);
+}
+
+export function getWeaponDefinition(value: unknown): WeaponDefinition | null {
+  return isWeaponId(value) ? WEAPONS[value] : null;
+}

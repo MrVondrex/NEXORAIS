@@ -1,0 +1,224 @@
+import * as THREE from 'three';
+import { getWeaponDefinition, WEAPON_ORDER, type WeaponId } from '../../../../packages/shared/src/weapons.js';
+
+export interface WeaponView {
+  setWeapon: (weaponId: WeaponId) => void;
+  trigger: () => void;
+  beginReload: (durationMs: number) => void;
+  update: (deltaSeconds: number) => void;
+}
+
+const materials = {
+  shell: new THREE.MeshStandardMaterial({ color: 0x202a30, roughness: 0.42, metalness: 0.72 }),
+  ceramic: new THREE.MeshStandardMaterial({ color: 0x9aa7a5, roughness: 0.58, metalness: 0.42 }),
+  dark: new THREE.MeshStandardMaterial({ color: 0x10191f, roughness: 0.6, metalness: 0.55 }),
+  pale: new THREE.MeshStandardMaterial({ color: 0xc7d0c7, roughness: 0.48, metalness: 0.24 }),
+  cyan: new THREE.MeshStandardMaterial({ color: 0x58d8e6, emissive: 0x1c8290, emissiveIntensity: 1.3, roughness: 0.24, metalness: 0.28 }),
+  amber: new THREE.MeshStandardMaterial({ color: 0xffb46c, emissive: 0x9d4b18, emissiveIntensity: 1.0, roughness: 0.26, metalness: 0.24 }),
+  green: new THREE.MeshStandardMaterial({ color: 0x8de3b4, emissive: 0x2a8057, emissiveIntensity: 1.1, roughness: 0.25, metalness: 0.3 }),
+  blue: new THREE.MeshStandardMaterial({ color: 0x9bbcff, emissive: 0x3b5fba, emissiveIntensity: 1.25, roughness: 0.2, metalness: 0.3 }),
+  flash: new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.95 }),
+};
+
+const weaponAccent = (id: WeaponId): THREE.Material => {
+  switch (id) {
+    case 'pulsar': return materials.cyan;
+    case 'shard': return materials.amber;
+    case 'vector': return materials.green;
+    case 'nova': return materials.amber;
+    case 'specter': return materials.blue;
+  }
+};
+
+function addBox(
+  group: THREE.Group,
+  width: number,
+  height: number,
+  depth: number,
+  x: number,
+  y: number,
+  z: number,
+  material: THREE.Material,
+  rotationZ = 0,
+): THREE.Mesh {
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(width, height, depth), material);
+  mesh.position.set(x, y, z);
+  mesh.rotation.z = rotationZ;
+  mesh.castShadow = false;
+  mesh.receiveShadow = false;
+  group.add(mesh);
+  return mesh;
+}
+
+function addCylinder(
+  group: THREE.Group,
+  radiusTop: number,
+  radiusBottom: number,
+  length: number,
+  x: number,
+  y: number,
+  z: number,
+  material: THREE.Material,
+  radialSegments = 10,
+): THREE.Mesh {
+  const mesh = new THREE.Mesh(
+    new THREE.CylinderGeometry(radiusTop, radiusBottom, length, radialSegments),
+    material,
+  );
+  mesh.rotation.x = Math.PI / 2;
+  mesh.position.set(x, y, z);
+  mesh.castShadow = false;
+  group.add(mesh);
+  return mesh;
+}
+
+function addEmitter(group: THREE.Group, x: number, y: number, z: number, material: THREE.Material, size = 0.09): THREE.Group {
+  const emitter = new THREE.Group();
+  emitter.position.set(x, y, z);
+  addCylinder(emitter, size, size, 0.12, 0, 0, 0, materials.dark, 8);
+  addCylinder(emitter, size * 0.68, size * 0.68, 0.14, 0, 0, -0.075, material, 8);
+  const aperture = new THREE.Mesh(new THREE.CircleGeometry(size * 0.48, 12), materials.flash);
+  aperture.position.z = -0.15;
+  emitter.add(aperture);
+  group.add(emitter);
+  return emitter;
+}
+
+function createModel(id: WeaponId): { model: THREE.Group; flash: THREE.Group } {
+  const model = new THREE.Group();
+  const accent = weaponAccent(id);
+
+  // Shared NEXORA chassis language: ceramic cheek plates, dark alloy core and exposed energy conduits.
+  addBox(model, 0.19, 0.2, 0.5, 0, 0, -0.04, materials.shell);
+  addBox(model, 0.215, 0.075, 0.34, 0, 0.115, -0.07, materials.ceramic);
+  addBox(model, 0.13, 0.25, 0.19, 0, -0.19, 0.1, materials.dark, -0.12);
+  addBox(model, 0.07, 0.12, 0.16, 0, -0.11, 0.1, accent);
+  addBox(model, 0.045, 0.06, 0.28, 0, 0.075, -0.29, accent);
+
+  if (id === 'pulsar') {
+    // Balanced carbine silhouette: long clean spine with twin cooling rails and a single focused emitter.
+    addBox(model, 0.1, 0.1, 0.42, 0, 0.01, -0.39, materials.shell);
+    addBox(model, 0.035, 0.055, 0.48, -0.11, 0.06, -0.28, materials.ceramic);
+    addBox(model, 0.035, 0.055, 0.48, 0.11, 0.06, -0.28, materials.ceramic);
+    addBox(model, 0.22, 0.035, 0.22, 0, 0.16, -0.06, materials.dark);
+    addBox(model, 0.12, 0.04, 0.13, 0, 0.19, -0.08, accent);
+    addEmitter(model, 0, 0.015, -0.66, accent, 0.085);
+  } else if (id === 'shard') {
+    // Three separated prism apertures create a wide triangular silhouette.
+    addBox(model, 0.28, 0.18, 0.36, 0, 0.02, -0.2, materials.shell);
+    addBox(model, 0.34, 0.06, 0.24, 0, 0.13, -0.3, materials.ceramic);
+    addBox(model, 0.08, 0.16, 0.22, -0.2, 0, -0.23, materials.dark, -0.2);
+    addBox(model, 0.08, 0.16, 0.22, 0.2, 0, -0.23, materials.dark, 0.2);
+    addEmitter(model, -0.115, 0.02, -0.51, accent, 0.072);
+    addEmitter(model, 0, 0.055, -0.56, accent, 0.082);
+    addEmitter(model, 0.115, 0.02, -0.51, accent, 0.072);
+  } else if (id === 'vector') {
+    // Compact repeater with offset side cells and a visible fast-cycling energy spine.
+    addBox(model, 0.17, 0.17, 0.42, 0, 0, -0.17, materials.shell);
+    addBox(model, 0.07, 0.12, 0.3, -0.15, 0.025, -0.2, materials.dark, 0.08);
+    addBox(model, 0.07, 0.12, 0.3, 0.15, 0.025, -0.2, materials.dark, -0.08);
+    addBox(model, 0.06, 0.075, 0.37, 0, 0.13, -0.28, accent);
+    addCylinder(model, 0.07, 0.09, 0.25, 0, 0, -0.48, materials.ceramic, 8);
+    addEmitter(model, 0, 0, -0.62, accent, 0.065);
+  } else if (id === 'nova') {
+    // Heavy impact emitter: broad armored shoulders around a hexagonal energy coil.
+    addBox(model, 0.29, 0.23, 0.44, 0, 0.015, -0.2, materials.shell);
+    addBox(model, 0.37, 0.075, 0.27, 0, 0.16, -0.25, materials.ceramic);
+    addBox(model, 0.1, 0.16, 0.38, -0.21, 0, -0.22, materials.dark, -0.16);
+    addBox(model, 0.1, 0.16, 0.38, 0.21, 0, -0.22, materials.dark, 0.16);
+    addCylinder(model, 0.14, 0.14, 0.18, 0, 0.02, -0.49, materials.dark, 8);
+    addCylinder(model, 0.115, 0.115, 0.2, 0, 0.02, -0.57, accent, 8);
+    addEmitter(model, 0, 0.02, -0.69, accent, 0.1);
+  } else {
+    // Precision phase beam: slim extended barrel, elevated phase optic and a narrow emitter.
+    addBox(model, 0.14, 0.12, 0.68, 0, 0.005, -0.29, materials.shell);
+    addBox(model, 0.18, 0.05, 0.3, 0, 0.1, -0.2, materials.ceramic);
+    addCylinder(model, 0.065, 0.065, 0.26, 0, 0.16, -0.12, materials.dark, 8);
+    addCylinder(model, 0.048, 0.048, 0.12, 0, 0.16, -0.31, accent, 8);
+    addBox(model, 0.035, 0.04, 0.5, 0, 0.06, -0.47, materials.ceramic);
+    addEmitter(model, 0, 0, -0.72, accent, 0.055);
+  }
+
+  // A small non-physical flash is hidden until the local player fires.
+  const flash = new THREE.Group();
+  flash.position.set(0, 0.02, id === 'specter' ? -0.72 : id === 'nova' ? -0.69 : id === 'shard' ? -0.56 : id === 'vector' ? -0.62 : -0.66);
+  const flare = new THREE.Mesh(new THREE.SphereGeometry(0.075, 8, 6), materials.flash);
+  flare.scale.set(0.8, 0.8, 2.2);
+  flash.add(flare);
+  const flareLight = new THREE.PointLight(0xffffff, 1.4, 2.2, 2);
+  flash.add(flareLight);
+  flash.visible = false;
+  model.add(flash);
+
+  return { model, flash };
+}
+
+export function createWeaponView(camera: THREE.PerspectiveCamera): WeaponView {
+  const root = new THREE.Group();
+  root.position.set(0.34, -0.28, -0.58);
+  camera.add(root);
+
+  const models = new Map<WeaponId, { model: THREE.Group; flash: THREE.Group }>();
+  for (const id of WEAPON_ORDER) models.set(id, createModel(id));
+
+  let activeWeapon: WeaponId = 'pulsar';
+  let recoil = 0;
+  let flashRemaining = 0;
+  let reloadDuration = 0;
+  let reloadRemaining = 0;
+
+  const applyWeapon = (weaponId: WeaponId): void => {
+    const existing = models.get(activeWeapon);
+    if (existing) root.remove(existing.model);
+    activeWeapon = weaponId;
+    const next = models.get(activeWeapon);
+    if (next) root.add(next.model);
+    recoil = 0;
+    flashRemaining = 0;
+    reloadRemaining = 0;
+  };
+
+  applyWeapon(activeWeapon);
+
+  return {
+    setWeapon: applyWeapon,
+    trigger() {
+      recoil = Math.min(1, recoil + (activeWeapon === 'nova' ? 0.95 : activeWeapon === 'specter' ? 0.72 : 0.5));
+      flashRemaining = 0.075;
+      const active = models.get(activeWeapon);
+      if (active) active.flash.visible = true;
+    },
+    beginReload(durationMs) {
+      if (reloadRemaining > 0) return;
+      reloadDuration = Math.max(300, durationMs) / 1000;
+      reloadRemaining = reloadDuration;
+    },
+    update(deltaSeconds) {
+      recoil = Math.max(0, recoil - deltaSeconds * 5.4);
+      if (flashRemaining > 0) {
+        flashRemaining = Math.max(0, flashRemaining - deltaSeconds);
+        const active = models.get(activeWeapon);
+        if (active) active.flash.visible = flashRemaining > 0;
+      }
+      if (reloadRemaining > 0) reloadRemaining = Math.max(0, reloadRemaining - deltaSeconds);
+
+      const reloadProgress = reloadDuration > 0 && reloadRemaining > 0
+        ? 1 - reloadRemaining / reloadDuration
+        : 0;
+      const reloadTilt = Math.sin(reloadProgress * Math.PI) * (reloadRemaining > 0 ? 0.42 : 0);
+      root.position.set(0.34, -0.28 - Math.sin(reloadProgress * Math.PI) * 0.13, -0.58 + recoil * 0.11);
+      root.rotation.set(-recoil * 0.075 + reloadTilt, 0, -reloadTilt * 0.42);
+      if (reloadRemaining === 0) reloadDuration = 0;
+
+      const active = models.get(activeWeapon);
+      if (active) {
+        active.model.rotation.y = Math.sin(performance.now() * 0.0016) * 0.003;
+      }
+    },
+  };
+}
+
+export function getWeaponHudName(weaponId: WeaponId): string {
+  const weapon = getWeaponDefinition(weaponId);
+  return weapon ? `${weapon.name} // ${weapon.role}` : 'UNKNOWN WEAPON';
+}

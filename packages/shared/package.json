@@ -1,0 +1,19 @@
+{
+  "name": "@nexora/shared",
+  "private": true,
+  "version": "0.10.0",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./movement": "./src/movement.ts",
+    "./arena": "./src/arena.ts",
+    "./weapons": "./src/weapons.ts",
+    "./combat": "./src/combat.ts",
+    "./match": "./src/match.ts",
+    "./economy": "./src/economy.ts",
+    "./profile": "./src/profile.ts"
+  },
+  "scripts": {
+    "test": "node ../../scripts/test-shared.mjs"
+  }
+}
