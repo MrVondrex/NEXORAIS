@@ -173,7 +173,7 @@ export function mountUI(root: HTMLElement): GameUI {
                 <div class="menu-eyebrow"><span class="status-dot"></span> TAKIM ARENASI</div>
                 <h1>MERKEZİ<br /><em>ELE GEÇİR.</em></h1>
                 <p>İki takım, tek hedef. Takımınla merkezi ele geçir ya da çevrimdışı arenada altı bota karşı tek başına mücadele et.</p>
-                <div class="touch-tip">Solda hareket · Sağda bakış ve ateş · Sol üstte menü</div><div class="hero-actions">
+                <div class="desk-tip">H ile göstergeleri aç veya gizle · Esc ile maç menüsüne dön</div><div class="touch-tip">Solda hareket · Sağda bakış ve ateş · Sol üstte menü</div><div class="hero-actions">
                   <button id="play-button" class="primary-button" type="button"><span>HIZLI OYNA</span><span class="button-arrow">↗</span></button>
                   <button id="training-button" class="secondary-button" type="button"><span class="button-play">▶</span> BOT MAÇI <small>2 DK · 4 DALGA</small></button>
                   <button id="open-server-browser-home" class="server-browser-hero-button" type="button">SUNUCU LİSTESİ ↗</button>
@@ -303,6 +303,8 @@ export function mountUI(root: HTMLElement): GameUI {
   let localMode = false;
   let buyMenuOpen = false;
   let matchPhase = 'waiting';
+  let previousMatch = '';
+  let economyReady = false;
   let credits = 4_500;
   let hasPurchased = false;
   let buyWeaponCallback: ((weaponId: WeaponId) => void) | null = null;
@@ -622,7 +624,7 @@ export function mountUI(root: HTMLElement): GameUI {
       status.replaceChildren(dot, label);
     },
     setPlayerCount(count, bots = 0) {
-      lastPlayerCount = bots ? count + ' + ' + bots + ' AI' : String(count);
+      lastPlayerCount = bots ? count + ' + ' + bots + ' BOT' : String(count);
       byId<HTMLElement>('player-count').textContent = lastPlayerCount;
     },
     setFps(fps) { byId<HTMLElement>('fps-value').textContent = String(fps); },
@@ -642,6 +644,8 @@ export function mountUI(root: HTMLElement): GameUI {
     onBuyWeapon(callback) { buyWeaponCallback = callback; },
     onBuyMenuClose(callback) { buyMenuCloseCallback = callback; },
     setEconomyState(nextCredits, purchased) {
+      if (economyReady && credits === nextCredits && hasPurchased === purchased) return;
+      economyReady = true;
       credits = Math.max(0, nextCredits);
       hasPurchased = purchased;
       byId<HTMLElement>('credits-value').textContent = Math.floor(credits).toLocaleString('tr-TR');
@@ -703,6 +707,12 @@ export function mountUI(root: HTMLElement): GameUI {
       byId<HTMLElement>('match-panel').classList.toggle('is-tide', team === 'TIDE');
     },
     setMatchState(match) {
+      // Network patches arrive more frequently than the displayed clock and score change.
+      const signature = [match.phase,match.roundNumber,Math.ceil(match.remainingMs / 1000),
+        Math.round(match.relayProgress*100),match.emberRounds,match.tideRounds,match.winningTeam,
+        localMode,localTeam].join('|');
+      if (signature === previousMatch) return;
+      previousMatch = signature;
       matchPhase = match.phase;
       byId<HTMLButtonElement>('buy-open').disabled = matchPhase !== 'warmup' || localMode;
       byId<HTMLButtonElement>('buy-open').classList.toggle('is-available', matchPhase === 'warmup' && !localMode);
@@ -794,6 +804,8 @@ export function mountUI(root: HTMLElement): GameUI {
       byId<HTMLElement>('scoreboard-overlay').classList.add('is-hidden');
     },
     showMenu() {
+      previousMatch='';
+      economyReady=false;
       root.classList.remove('session-active');
       menu.classList.remove('is-hidden');
       pause.classList.add('is-hidden');
