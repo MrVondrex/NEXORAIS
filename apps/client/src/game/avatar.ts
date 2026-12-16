@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 function labelSprite(name: string, accent: string): THREE.Sprite {
   const canvas = document.createElement('canvas');
@@ -19,7 +20,7 @@ function labelSprite(name: string, accent: string): THREE.Sprite {
   context.font = '700 43px Arial, sans-serif';
   context.textAlign = 'center';
   context.textBaseline = 'middle';
-  context.fillText(name.slice(0, 18), 256, 66);
+  context.fillText(name.slice(0, 18), 256, 66, 440);
 
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
@@ -53,9 +54,10 @@ export interface AvatarView {
   root: THREE.Group;
   target: THREE.Vector3;
   targetYaw: number;
+  updateStride: (deltaSeconds: number) => void;
 }
 
-/** A stylized, readable operator silhouette; intentionally non-photoreal and non-weaponized. */
+/** A stylized, readable operator silhouette; with independent leg joints. */
 export function createAvatar(name: string, accentHex: string): AvatarView {
   const accent = new THREE.Color(accentHex);
   const armor = new THREE.MeshStandardMaterial({ color: 0x46535a, roughness: 0.78, metalness: 0.34 });
@@ -93,21 +95,25 @@ export function createAvatar(name: string, accentHex: string): AvatarView {
     addPart(rig, new THREE.BoxGeometry(0.09, 0.08, 0.08), accentMaterial, side * 0.19, 1.48, 0.31);
   }
 
+  const legs: THREE.Group[] = [];
   // Shoulder caps, segmented arms, gloves and utility forearm guards.
   for (const side of [-1, 1]) {
     addPart(rig, new THREE.SphereGeometry(0.19, 8, 6), armor, side * 0.43, 1.48, 0);
     addPart(rig, new THREE.BoxGeometry(0.25, 0.12, 0.24), accentMaterial, side * 0.43, 1.54, -0.015);
-    addPart(rig, new THREE.CapsuleGeometry(0.105, 0.35, 3, 6), fabric, side * 0.47, 1.15, -0.01, 0, 0, side * -0.1);
-    addPart(rig, new THREE.BoxGeometry(0.17, 0.2, 0.18), armor, side * 0.48, 0.94, -0.045, 0, 0, side * -0.08);
-    addPart(rig, new THREE.BoxGeometry(0.14, 0.16, 0.14), dark, side * 0.48, 0.78, -0.05);
-    addPart(rig, new THREE.BoxGeometry(0.19, 0.13, 0.18), dark, side * 0.48, 0.67, -0.08);
-
+    addPart(rig, new THREE.CapsuleGeometry(0.108, 0.26, 3, 6), fabric, side*0.43, 1.32, -0.09, 0.55);
+    addPart(rig, new THREE.CapsuleGeometry(0.105, 0.26, 3, 6), armor, side*0.31, 1.24, -0.32, 1.95, side*0.72);
+    addPart(rig, new THREE.BoxGeometry(0.18, 0.18, 0.21), dark, side*0.17, 1.32, -0.46);
+    const leg = new THREE.Group();
+    leg.position.y = 0.65;
+    legs.push(leg);
+    rig.add(leg);
     // Leg silhouette: thigh, knee guard, shin and boot are individually readable at range.
-    addPart(rig, new THREE.CapsuleGeometry(0.13, 0.3, 3, 6), fabric, side * 0.17, 0.42, 0);
-    addPart(rig, new THREE.BoxGeometry(0.2, 0.19, 0.16), armor, side * 0.17, 0.39, -0.08);
-    addPart(rig, new THREE.CapsuleGeometry(0.115, 0.22, 3, 6), dark, side * 0.17, 0.19, 0.005);
-    addPart(rig, new THREE.BoxGeometry(0.25, 0.14, 0.38), armor, side * 0.17, 0.075, -0.07);
-    addPart(rig, new THREE.BoxGeometry(0.2, 0.055, 0.08), accentMaterial, side * 0.17, 0.105, -0.22);
+    addPart(leg, new THREE.CapsuleGeometry(0.13, 0.3, 3, 6), fabric, side * 0.17, 0.42, 0);
+    addPart(leg, new THREE.BoxGeometry(0.2, 0.19, 0.16), armor, side * 0.17, 0.39, -0.08);
+    addPart(leg, new THREE.CapsuleGeometry(0.115, 0.22, 3, 6), dark, side * 0.17, 0.19, 0.005);
+    addPart(leg, new THREE.BoxGeometry(0.25, 0.14, 0.38), armor, side * 0.17, 0.075, -0.07);
+    addPart(leg, new THREE.BoxGeometry(0.2, 0.055, 0.08), accentMaterial, side * 0.17, 0.105, -0.22);
+    for (const part of leg.children) part.position.y -= 0.65;
   }
 
   // Chest straps and side pouches break up the torso silhouette.
@@ -116,6 +122,38 @@ export function createAvatar(name: string, accentHex: string): AvatarView {
   addPart(rig, new THREE.BoxGeometry(0.17, 0.19, 0.14), dark, -0.28, 0.92, -0.03);
   addPart(rig, new THREE.BoxGeometry(0.17, 0.19, 0.14), dark, 0.28, 0.92, -0.03);
 
+  addPart(rig, new THREE.BoxGeometry(0.23, 0.19, 0.65), dark, 0.04, 1.37, -0.54);
+  addPart(rig, new THREE.BoxGeometry(0.16, 0.10, 0.4), armor, 0.04, 1.49, -0.58);
+  addPart(rig, new THREE.BoxGeometry(0.13, 0.07, 0.03), accentMaterial, 0.04, 1.38, -0.87);
+  // Merge static parts within each animated joint, preserving raycast geometry.
+  for (const joint of [rig, ...legs]) {
+    const buckets = new Map<THREE.Material, THREE.BufferGeometry[]>();
+    for (const mesh of [...joint.children]) {
+      if (!(mesh instanceof THREE.Mesh)) continue;
+      mesh.updateMatrix();
+      const parts = buckets.get(mesh.material) ?? [];
+      parts.push(mesh.geometry.applyMatrix4(mesh.matrix));
+      buckets.set(mesh.material, parts);
+      joint.remove(mesh);
+    }
+    for (const [material, parts] of buckets) {
+      addPart(joint, mergeGeometries(parts, false), material, 0, 0, 0);
+      parts.forEach(geo => geo.dispose());
+    }
+  }
   root.add(labelSprite(name, accentHex));
-  return { root, target: new THREE.Vector3(), targetYaw: 0 };
+  let previousX = 0, previousZ = 0, stride = 0, weight = 0;
+  const updateStride = (delta: number): void => {
+    const travel = Math.hypot(root.position.x - previousX, root.position.z - previousZ);
+    previousX = root.position.x;
+    previousZ = root.position.z;
+    const moving = travel > 0.002 && travel < 1;
+    if (moving) stride += travel * 3.2;
+    weight += ((moving ? 1 : 0) - weight) * Math.min(1, delta*15);
+    legs[0].rotation.x = Math.sin(stride) * weight * 0.57;
+    legs[1].rotation.x = -legs[0].rotation.x;
+    rig.position.y = Math.abs(Math.cos(stride)) * weight * 0.035;
+    rig.rotation.z = Math.sin(stride) * weight * 0.026;
+  };
+  return { root, target: new THREE.Vector3(), targetYaw: 0, updateStride };
 }

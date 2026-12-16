@@ -20,6 +20,7 @@ export class InputController {
   private readonly jumpButton: HTMLButtonElement | null;
   private readonly dashButton: HTMLButtonElement | null;
   private sensitivity = 1;
+  private firstCapturedMove = false;
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
@@ -44,6 +45,7 @@ export class InputController {
 
   requestMouseCapture(): void {
     if (navigator.maxTouchPoints > 0) return;
+    this.firstCapturedMove = true;
     void this.canvas.requestPointerLock();
   }
 
@@ -101,6 +103,11 @@ export class InputController {
 
   private readonly onMouseMove = (event: MouseEvent): void => {
     if (document.pointerLockElement !== this.canvas) return;
+    if (this.firstCapturedMove) {
+      this.firstCapturedMove = false;
+      // Some browsers send a cursor warp when pointer lock first centers the mouse.
+      if (Math.hypot(event.movementX, event.movementY) > 160) return;
+    }
     this.applyLookDelta(event.movementX, event.movementY);
   };
 
