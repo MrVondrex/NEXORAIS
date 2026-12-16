@@ -1,6 +1,10 @@
+> Mevcut nexora-web Worker ve Render yayını için [BASLA_TR.md](../BASLA_TR.md) dosyasını kullan. Aşağıdaki statik Pages seçeneği zamanlanmış kontrolü kurmaz.
+
 # NEXORA'yı internette yayınlama (Türkçe)
 
 Bu proje iki parçadır: statik web istemcisi ve sürekli çalışan Colyseus oyun sunucusu. Tek başına ZIP'i bir statik siteye yüklemek yalnızca menüyü/istemci dosyalarını yayınlar; internet üzerinden multiplayer için Node.js sunucusu da yayınlanmalıdır.
+
+Kalıcı oda ve harici izleme ayarlarını [Türkçe başlangıç rehberinde](../BASLA_TR.md) bulabilirsin.
 
 ## Önerilen test yayını
 
@@ -12,7 +16,7 @@ Bu, deneme yayını için uygun bir başlangıçtır. Render Free web servisleri
 
 ## 1. ZIP'i GitHub'a yükle
 
-1. `nexora-0.10.0-social-update.zip` arşivini bilgisayarında ayrı bir klasöre çıkart.
+1. `NEXORAIS-0.11.0-Render.zip` arşivini bilgisayarında ayrı bir klasöre çıkart.
 2. GitHub'da yeni, boş bir repository oluştur.
 3. Proje kökündeki dosyaları ve klasörleri repository'ye yükle. `apps`, `packages`, `scripts`, `docs` ve kök dosyaları aynı repository kökünde kalmalı.
 4. `node_modules`, `.env` veya gizli anahtarları yükleme. Bunlar `.gitignore` içinde hariç tutulur.
@@ -28,7 +32,7 @@ Ayarlar:
 |---|---|
 | Root Directory | boş / repository root |
 | Runtime | Node |
-| Build Command | `npm install --no-audit --no-fund && npm run build -w @nexora/server` |
+| Build Command | `npm ci --include=dev --no-audit --no-fund && npm run build -w @nexora/server` |
 | Start Command | `npm run start -w @nexora/server` |
 | Health Check Path | `/healthz` |
 
@@ -46,7 +50,7 @@ Ayarlar:
 |---|---|
 | Framework preset | None / Vite |
 | Root Directory | `/` (repository root) |
-| Build Command | `npm install --no-audit --no-fund && npm run build -w @nexora/client` |
+| Build Command | `npm ci --include=dev --no-audit --no-fund && npm run build -w @nexora/client` |
 | Build Output Directory | `apps/client/dist` |
 
 Pages projesinin **Settings → Environment variables** bölümüne şu değişkenleri ekle:
@@ -73,7 +77,7 @@ Deploy tamamlanınca Pages sana `https://<proje-adin>.pages.dev` biçiminde oyun
 
 ## Profil verileri hakkında önemli not
 
-0.10.0 sürümündeki oyuncu adı, profil seviyesi, XP, günlük görevler ve profil rozeti şu an **bu tarayıcıdaki localStorage** alanında saklanır. Kullanıcı başka bilgisayara/telefona geçince otomatik taşınmaz; hesap girişi veya bulut senkronizasyonu henüz yoktur. İstatistikler sunucu tarafından doğrulanmış rekabetçi leaderboard değildir. Bu özellikler çevrimdışı deneme ve yerel profil için hazırlanmıştır.
+Oyuncu adı, profil seviyesi, XP, günlük görevler ve profil rozeti şu an **bu tarayıcıdaki localStorage** alanında saklanır. Kullanıcı başka bilgisayara/telefona geçince otomatik taşınmaz; hesap girişi veya bulut senkronizasyonu henüz yoktur. İstatistikler sunucu tarafından doğrulanmış rekabetçi leaderboard değildir. Bu özellikler çevrimdışı deneme ve yerel profil için hazırlanmıştır.
 
 Oda davet bağlantıları `?join=<roomId>` içerir. Linki alan kişinin aynı üretim sitesi ve aynı çalışan oyun sunucusu üzerinden bağlanması gerekir.
 
