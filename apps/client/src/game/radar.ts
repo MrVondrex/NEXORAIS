@@ -9,13 +9,13 @@ export function createRadar() {
   canvas.width = canvas.height = 320;
   canvas.setAttribute('aria-label', 'Dustline 09 · merkez ve takım arkadaşları');
   document.getElementById('game-hud')!.append(canvas);
-  const c = canvas.getContext('2d')!;
+  const c = canvas.getContext('2d', {willReadFrequently:true})!;
   const scale = 144 / ARENA.halfExtent;
   c.translate(160, 160);
   c.scale(scale, scale);
   let previous = -Infinity;
   return (time: number, x: number, z: number, yaw: number, own?: PlayerSnapshot, players?: Map<string, PlayerSnapshot>) => {
-    if (time - previous < 65) return;
+    if (time - previous < 100 || !canvas.offsetWidth) return;
     previous = time;
     c.clearRect(-28,-28,56,56);
     c.lineWidth = 0.26;
