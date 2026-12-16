@@ -45,6 +45,7 @@ export interface CreateServerOptions {
   serverName: string;
   maxPlayers: number;
   visibility: 'public' | 'private';
+  fillTo: number;
 }
 
 export interface GameUI {
@@ -74,7 +75,7 @@ export interface GameUI {
   setRoomInviteCode: (roomId: string) => void;
   setCreateServerBusy: (busy: boolean, message?: string) => void;
   setStatus: (message: string, state?: 'ready' | 'connecting' | 'error') => void;
-  setPlayerCount: (count: number) => void;
+  setPlayerCount: (count: number, bots?: number) => void;
   setFps: (fps: number) => void;
   setCombatStats: (stats: CombatHudState) => void;
   setSelectedWeapon: (weaponId: WeaponId) => void;
@@ -156,7 +157,7 @@ export function mountUI(root: HTMLElement): GameUI {
             <button class="nav-button" type="button" data-page="profile"><span>▣</span> PROFILE</button>
             <button class="nav-button" type="button" data-page="settings"><span>⚙</span> SETTINGS</button>
           </nav>
-          <div class="rail-bottom"><span class="rail-build-dot"></span><span>BUILD 0.10.0 · PILOT IDENTITY</span><small>WEBGL 2</small></div>
+          <div class="rail-bottom"><span class="rail-build-dot"></span><span>BUILD 0.11.0 · DUSTLINE</span><small>WEBGL 2</small></div>
         </aside>
 
         <main class="menu-main">
@@ -200,8 +201,8 @@ export function mountUI(root: HTMLElement): GameUI {
           <section class="menu-page" data-page-content="play">
             <div class="page-heading"><div><span class="section-kicker">DEPLOYMENT / 01</span><h2>CHOOSE YOUR <em>DROP.</em></h2><p>Play the new team-based Relay Clash, where rounds are decided by relay control or team elimination. Solo challenges remain offline only.</p></div><div class="page-index">01 <i>/</i> 06</div></div>
             <div class="mode-grid">
-              <article class="mode-card mode-online"><div class="mode-art online-art"><i></i><b></b><span></span></div><div class="mode-card-content"><span class="mode-tag"><i></i> LIVE MULTIPLAYER</span><h3>RELAY CLASH</h3><p>Host a room, browse public servers, or join a friend by room code. Relay Clash brings round-based team play to every room.</p><div class="mode-meta"><span>EMBER VS TIDE</span><span>16 MAX</span><span>BEST OF 9</span></div><button id="play-button-secondary" class="primary-button" type="button"><span>FIND MATCH</span><span class="button-arrow">↗</span></button></div></article>
-              <article class="mode-card mode-training"><div class="mode-art training-art"><i></i><b></b><span></span></div><div class="mode-card-content"><span class="mode-tag training-tag"><i></i> SOLO CHALLENGE</span><h3>BOT SKIRMISH</h3><p>Fight six roaming Sentinel operators across four escalating waves. Use cover, jump and dash, manage your energy cells, and survive with three lives in this offline arena match.</p><div class="mode-meta"><span>2 MIN</span><span>4 WAVES</span><span>3 LIVES</span></div><button id="training-button-secondary" class="secondary-button" type="button"><span>START SKIRMISH</span><span class="button-arrow">↗</span></button></div></article>
+              <article class="mode-card mode-online"><div class="mode-art online-art"><i></i><b></b><span></span></div><div class="mode-card-content"><span class="mode-tag"><i></i> LIVE MULTIPLAYER</span><h3>RELAY CLASH</h3><p>Host a room, browse public servers, or join a friend by room code. Choose 1v1 or 2v2 bot fill when you host.</p><div class="mode-meta"><span>EMBER VS TIDE</span><span>16 MAX</span><span>BEST OF 9</span></div><button id="play-button-secondary" class="primary-button" type="button"><span>FIND MATCH</span><span class="button-arrow">↗</span></button></div></article>
+              <article class="mode-card mode-training"><div class="mode-art training-art"><i></i><b></b><span></span></div><div class="mode-card-content"><span class="mode-tag training-tag"><i></i> SOLO CHALLENGE</span><h3>BOT SKIRMISH</h3><p>Six Sentinels fight you and each other across four waves. Use cover, jump and dash, manage your energy cells, and survive with three lives in this offline arena match.</p><div class="mode-meta"><span>2 MIN</span><span>4 WAVES</span><span>3 LIVES</span></div><button id="training-button-secondary" class="secondary-button" type="button"><span>START SKIRMISH</span><span class="button-arrow">↗</span></button></div></article>
             </div>
             <div class="map-feature"><div class="map-feature-art"><span>DUSTLINE // 09</span><i></i><b></b></div><div><small>AVAILABLE ARENA</small><strong>DUSTLINE-09</strong><p>Industrial transit complex · Three connected lanes · Central relay zone · Two team-side approaches.</p></div><span class="map-ready">AVAILABLE</span></div>
             <div class="server-action-strip"><div><small>NEXORA NETWORK</small><strong>PLAY YOUR WAY</strong><span>Jump into a public match or host a room for your group.</span></div><button id="open-server-browser-play" class="secondary-button" type="button">BROWSE SERVERS ↗</button><button id="open-create-server-play" class="primary-button" type="button">CREATE SERVER ↗</button></div>
@@ -232,7 +233,7 @@ export function mountUI(root: HTMLElement): GameUI {
             <div class="settings-grid"><div class="settings-panel"><h3>VIDEO</h3><label class="settings-row"><span><b>GRAPHICS PROFILE</b><small>Choose the right balance for your device.</small></span><select id="quality-select" class="quality-select"><option value="auto" selected>AUTO · RECOMMENDED</option><option value="ultra">ULTRA</option><option value="high">HIGH</option><option value="low">LOW</option><option value="potato">POTATO · PERFORMANCE</option></select></label><div class="settings-note">LOW / POTATO reduces effects and render cost while preserving model silhouettes and weapon identity.</div></div><div class="settings-panel"><h3>INPUT</h3><label class="settings-row slider-row"><span><b>MOUSE SENSITIVITY</b><small>Lower is steadier. Higher turns faster.</small></span><output id="sensitivity-value">100%</output><input id="sensitivity-input" type="range" min="45" max="180" step="5" value="100" /></label><div class="settings-note">PC: WASD · Mouse · Space · Shift dash · R reload · 1–5 weapons · TAB scoreboard · Right mouse aim (Specter).</div></div><div class="settings-panel"><h3>AUDIO</h3><label class="settings-row slider-row"><span><b>MASTER VOLUME</b><small>Arcade weapon, hit, reload and dash feedback.</small></span><output id="volume-value">46%</output><input id="volume-input" type="range" min="0" max="100" step="2" value="46" /></label><div class="settings-note">Original synthesized sound cues. No background audio loops.</div></div></div>
           </section>
 
-          <footer class="menu-footer"><span>NEXORA / NEXT GENERATION BROWSER FPS</span><span>NO DOWNLOAD · WEBGL 2</span><span>BUILD 0.10.0</span><span class="legal-links"><a href="/legal-privacy.html" target="_blank" rel="noopener">PRIVACY</a><a href="/legal-terms.html" target="_blank" rel="noopener">COMMUNITY RULES</a></span></footer>
+          <footer class="menu-footer"><span>NEXORA / NEXT GENERATION BROWSER FPS</span><span>NO DOWNLOAD · WEBGL 2</span><span>BUILD 0.11.0</span><span class="legal-links"><a href="/legal-privacy.html" target="_blank" rel="noopener">PRIVACY</a><a href="/legal-terms.html" target="_blank" rel="noopener">COMMUNITY RULES</a></span></footer>
         </main>
       </div>
       <div class="menu-glow menu-glow-a"></div><div class="menu-glow menu-glow-b"></div>
@@ -245,6 +246,7 @@ export function mountUI(root: HTMLElement): GameUI {
         <p>Choose a room name, player capacity and visibility. Your room ID will be shown after creation.</p>
         <label class="server-form-field"><span>SERVER NAME</span><input id="create-server-name" maxlength="28" value="NEXORA COMMUNITY" required /></label>
         <div class="server-form-grid"><label class="server-form-field"><span>PLAYER SLOTS</span><select id="create-server-capacity"><option value="2">2 PLAYERS</option><option value="4">4 PLAYERS</option><option value="8">8 PLAYERS</option><option value="12">12 PLAYERS</option><option value="16" selected>16 PLAYERS</option></select></label><label class="server-form-field"><span>VISIBILITY</span><select id="create-server-visibility"><option value="public" selected>PUBLIC · LISTED</option><option value="private">PRIVATE · CODE ONLY</option></select></label></div>
+        <label class="server-form-field"><span>BOT SLOTS · HUMANS TAKE PRIORITY</span><select id="create-server-bots"><option value="-1">AUTO · PUBLIC 1v1 / PRIVATE OFF</option><option value="0">HUMANS ONLY</option><option value="2">FILL TO 2 · 1v1</option><option value="4">FILL TO 4 · 2v2</option></select></label>
         <div id="create-server-error" class="server-form-error" role="status"></div>
         <footer><button id="cancel-create-server" class="secondary-button" type="button">CANCEL</button><button class="primary-button" type="submit">CREATE & DEPLOY <span>↗</span></button></footer>
       </form>
@@ -296,7 +298,7 @@ export function mountUI(root: HTMLElement): GameUI {
   const navButtons = [...root.querySelectorAll<HTMLButtonElement>('.nav-button')];
   let weaponChosenCallback: ((weaponId: WeaponId) => void) | null = null;
   let toastTimer = 0;
-  let lastPlayerCount = 0;
+  let lastPlayerCount = '0';
   let localTeam = '';
   let localMode = false;
   let buyMenuOpen = false;
@@ -347,7 +349,9 @@ export function mountUI(root: HTMLElement): GameUI {
     }
     byId<HTMLElement>('create-server-error').textContent = '';
     byId<HTMLFormElement>('create-server-form').querySelector<HTMLButtonElement>('button[type="submit"]')?.setAttribute('disabled', 'true');
-    createServerCallback?.({ serverName, maxPlayers, visibility });
+    const selected = Number(byId<HTMLSelectElement>('create-server-bots').value);
+    const fillTo = selected < 0 ? (visibility === 'private' ? 0 : 2) : Math.min(maxPlayers, selected);
+    createServerCallback?.({ serverName, maxPlayers, visibility, fillTo });
   });
   byId<HTMLFormElement>('join-code-form').addEventListener('submit', (event) => {
     event.preventDefault();
@@ -420,6 +424,7 @@ export function mountUI(root: HTMLElement): GameUI {
       const identity = document.createElement('div'); identity.className = 'server-identity';
       const serverName = document.createElement('strong'); serverName.textContent = String(room.metadata.serverName || 'NEXORA ROOM');
       const serverMap = document.createElement('small'); serverMap.textContent = `${String(room.metadata.mapName || 'DUSTLINE-09')} · ${room.roomId.slice(0, 8).toUpperCase()}`;
+      if (room.metadata.botCount) serverMap.textContent += ' · ' + room.metadata.botCount + ' BOT';
       identity.append(serverName, serverMap);
       const mode = document.createElement('span'); mode.className = 'server-mode'; mode.textContent = String(room.metadata.gameModeLabel || 'RELAY CLASH');
       const players = document.createElement('span'); players.className = 'server-players'; players.textContent = `${room.clients} / ${room.maxClients}`;
@@ -615,9 +620,9 @@ export function mountUI(root: HTMLElement): GameUI {
       label.textContent = message;
       status.replaceChildren(dot, label);
     },
-    setPlayerCount(count) {
-      lastPlayerCount = count;
-      byId<HTMLElement>('player-count').textContent = `${count} / 16`;
+    setPlayerCount(count, bots = 0) {
+      lastPlayerCount = bots ? count + ' + ' + bots + ' AI' : String(count);
+      byId<HTMLElement>('player-count').textContent = lastPlayerCount;
     },
     setFps(fps) { byId<HTMLElement>('fps-value').textContent = String(fps); },
     setCombatStats(stats) {
@@ -772,7 +777,7 @@ export function mountUI(root: HTMLElement): GameUI {
         : 'Your session is paused locally. The multiplayer room remains active.';
       if (localMode) { buyMenuOpen = false; byId<HTMLElement>('buy-overlay').classList.add('is-hidden'); }
       const isSkirmish = label.includes('SKIRMISH');
-      byId<HTMLElement>('player-count').textContent = isSkirmish ? 'SOLO' : `${lastPlayerCount} / 16`;
+      byId<HTMLElement>('player-count').textContent = isSkirmish ? 'SOLO' : lastPlayerCount;
       byId<HTMLElement>('hud-session-status').textContent = isSkirmish ? 'OFFLINE BOT SKIRMISH' : label.includes('PRACTICE') ? 'LOCAL PRACTICE' : 'LIVE RELAY CLASH';
       byId<HTMLElement>('hud-network-label').textContent = isSkirmish ? 'SENTINEL AI · FOUR WAVES' : label.includes('PRACTICE') ? 'TRAINING RANGE ACTIVE' : 'EMBER VS TIDE · LIVE ROUND';
       byId<HTMLElement>('challenge-clock').parentElement?.classList.toggle('is-visible', localMode);
