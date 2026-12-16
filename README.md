@@ -1,4 +1,8 @@
-# NEXORA 0.10.0 — Pilot Identity & Community Update
+# NEXORA 0.11.0 — Dustline
+
+[Türkçe başlangıç, botlar ve Render](BASLA_TR.md)
+
+The permanent public room starts with one idle bot. The first human starts a duel. Players replace AI seats as they arrive. Hosts can select human-only, duel or four-player fill. Private rooms default to human-only. The offline skirmish now includes sentinel duels and a shared scoreboard.
 
 NEXORA is a browser arena built with Three.js, TypeScript and Vite, with a Colyseus multiplayer server. The current source release combines a local offline match mode with online public/private rooms, a live server browser and room invite links.
 
@@ -40,7 +44,7 @@ These are independently implemented convenience/progression features inspired by
 
 ## Requirements
 
-- Node.js **22.12 or newer** (tested target: 22.16.0; see `.nvmrc`).
+- Node.js **22.13 or newer** (tested target: 22.16.0; see `.nvmrc`).
 - npm 10 or newer.
 - A WebGL 2-capable browser with hardware acceleration for the 3D client.
 
@@ -54,7 +58,7 @@ These are independently implemented convenience/progression features inspired by
 ## Manual start and checks
 
 ```bash
-npm install
+npm ci
 npm run dev
 ```
 
@@ -69,16 +73,20 @@ npm run build
 npm run check
 ```
 
-`npm install` creates `package-lock.json`. Commit the generated lockfile before a production deployment so future installs can use a repeatable dependency tree.
+The ZIP includes a lockfile. Use `npm ci` from the project root.
 
-## Publish on the web
+## Current deployment
+
+Use [BASLA_TR.md](BASLA_TR.md) for the nexora-web configuration and Render service. The separate nexora-health-3oaz Worker handles the ten-minute health check. A second schedule is disabled here. This uses runtime hours. Local development still targets the local server.
+  
+## Alternative static deployment
 
 Recommended beginner setup: **GitHub + Cloudflare Pages + Render**.
 
 - Put the extracted project root into a GitHub repository.
-- Publish the static Vite client on Cloudflare Pages. Build command: `npm install --no-audit --no-fund && npm run build -w @nexora/client`. Output directory: `apps/client/dist`.
-- Publish the Colyseus server as a Render Web Service. Build command: `npm install --no-audit --no-fund && npm run build -w @nexora/server`. Start command: `npm run start -w @nexora/server`. Health path: `/healthz`.
-- Set the Cloudflare Pages build environment variable `VITE_SERVER_URL` to the actual Render HTTPS origin, for example `https://nexora-api.onrender.com`.
+- Publish the static Vite client on Cloudflare Pages. Build command: `npm ci --include=dev --no-audit --no-fund && npm run build -w @nexora/client`. Output directory: `apps/client/dist`.
+- Publish the Colyseus server as a Render Web Service. Build command: `npm ci --include=dev --no-audit --no-fund && npm run build -w @nexora/server`. Start command: `npm run start -w @nexora/server`. Health path: `/healthz`.
+- Set the Cloudflare Pages build environment variable `VITE_SERVER_URL` to the actual Render HTTPS origin, for example `https://nexora-server-3oaz.onrender.com`.
 
 Follow `docs/WEB_PUBLISHING_TR.md` for the step-by-step dashboard settings. Render Free is suitable for a test, not a continuously available public game: its free web service can sleep after 15 minutes with no inbound traffic and take about one minute to wake. For a reliable community, use an always-on plan.
 
@@ -95,17 +103,16 @@ docker compose ps
 
 For public use, configure `VITE_SERVER_URL` to the server's HTTPS origin at build time and terminate TLS at a managed proxy that supports WebSocket upgrade headers.
 
-## Verification status for this source package
+## Local verification
 
-- Shared rules/profile tests: **32/32 passing** with Node's built-in test runner and the installed TypeScript compiler.
-- All project TypeScript files: syntax parser check passed.
-- A dependency-backed full client/server typecheck, Vite production build, Docker build, browser test and real public WebSocket test still require dependencies and a deployed endpoint; they were not run in this environment.
-- No 16-player load test or physical-device test has been performed.
+- Run `npm run check` for both TypeScript projects, 35 shared tests and production builds.
+- Run `npm run test:skirmish` for a simulated two-minute free-for-all.
+- Run `npm run test:online` for a local WebSocket integration test with a temporary server.
+- Docker, physical devices, a public Render endpoint and 16-client load remain unverified.
 
 ## Known limitations
 
 - No public hosting account, domain or deployed game server is included.
-- No committed npm lockfile is included yet; run `npm install` and commit the generated `package-lock.json` before a repeatable production build.
 - No accounts, password login, cloud profile, cross-device sync, global leaderboard, friend graph, report flow, moderation dashboard or persistent database.
 - Profile XP and daily missions are client-local and are not trusted competitive rewards.
 - Only the currently connected arena/map is available in the online playlist.

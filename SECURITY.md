@@ -1,6 +1,6 @@
 # Security policy
 
-NEXORA 0.10.0 is a playable source release, not a hardened public service.
+NEXORA 0.11.0 is a playable source release, not a hardened public service.
 
 Do not publish private keys, hosting credentials, database passwords or admin tokens in this repository. Before opening the service to external users, add a monitored security contact and an incident-response owner.
 

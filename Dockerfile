@@ -2,11 +2,11 @@
 FROM node:22.16-alpine AS build
 WORKDIR /workspace
 
-COPY package.json .
+COPY package.json package-lock.json ./
 COPY apps/client/package.json apps/client/package.json
 COPY apps/server/package.json apps/server/package.json
 COPY packages/shared/package.json packages/shared/package.json
-RUN npm install --no-audit --no-fund
+RUN npm ci --no-audit --no-fund
 
 COPY . .
 ARG VITE_SERVER_URL=http://localhost:2567

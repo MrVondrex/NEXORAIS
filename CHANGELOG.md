@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.11.0 — Dustline
+
+- Rebuilt the courtyard visuals and first-person materials. Added radar, animated strides and a compact HUD.
+- Shared visibility, navigation, short target memory and offline free-for-all scoring.
+- Server-side public rival, private opt-in 2v2 fill, human seat replacement and separate lobby counts.
+- Fixed Colyseus SDK typing, ESM build output and specialist equipment state. Added lockfile, WebSocket and offline simulation tests, and an optional external health monitor.
+
 ## 0.10.0 — Pilot Identity & Community Update
 
 - Added editable 3–16 character player callsign with validation and safe text rendering.
