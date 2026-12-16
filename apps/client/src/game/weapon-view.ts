@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { paint } from './surfaces.js';
-import { getWeaponDefinition, WEAPON_ORDER, type WeaponId } from '../../../../packages/shared/src/weapons.js';
+import { getWeaponDefinition, type WeaponId } from '../../../../packages/shared/src/weapons.js';
 
 export interface WeaponView {
   setWeapon: (weaponId: WeaponId) => void;
@@ -11,6 +11,8 @@ export interface WeaponView {
 }
 
 const materials = {
+  violet: new THREE.MeshStandardMaterial({color:0xbea2ff,emissive:0x823fff,emissiveIntensity:1.1}),
+  ice: new THREE.MeshStandardMaterial({color:0x81ffe7,emissive:0x15bfae,emissiveIntensity:1.3}),
   shell: new THREE.MeshStandardMaterial({ color: 0x48535a, roughness: 0.52, metalness: 0.12 }),
   ceramic: new THREE.MeshStandardMaterial({ color: 0xb39773, roughness: 0.59, metalness: 0.14 }),
   dark: new THREE.MeshStandardMaterial({ color: 0x2a3337, roughness: 0.6, metalness: 0.08 }),
@@ -24,6 +26,8 @@ const materials = {
 
 const weaponAccent = (id: WeaponId): THREE.Material => {
   switch (id) {
+    case 'echo': return materials.violet;
+    case 'aurora': return materials.ice;
     case 'pulsar': return materials.cyan;
     case 'shard': return materials.amber;
     case 'vector': return materials.green;
@@ -120,7 +124,22 @@ function createModel(id: WeaponId): { model: THREE.Group; flash: THREE.Group } {
     addBox(model,0.016,0.012,0.15,side*0.112,-0.047,0.01,accent);
   }
 
-  if (id === 'pulsar') {
+  if (id === 'echo') {
+    for (const sign of [-1,1]) {
+      addBox(model,0.13,0.16,0.48,sign*0.113,0.06,-0.24,materials.pale,0.12*sign);
+      for (let i=0;i<4;i++) addBox(model,0.075,0.025,0.04,sign*0.115,0.15,-0.13-i*0.085,accent);
+      addEmitter(model,sign*0.113,0.065,-0.5,accent,0.075);
+    }
+  } else if (id === 'aurora') {
+    addBox(model,0.14,0.12,0.64,0,0.04,-0.31,materials.dark);
+    for(let i=0;i<3;i++) {
+      const ring=new THREE.Mesh(new THREE.TorusGeometry(0.124-i*0.015,0.016,5,8),accent);
+      ring.position.set(0,0.085,-0.21-i*0.135);
+      model.add(ring);
+    }
+    addBox(model,0.065,0.065,0.48,0,0.11,-0.37,accent,Math.PI/4);
+    addEmitter(model,0,0.06,-0.66,accent,0.06);
+  } else if (id === 'pulsar') {
     // Balanced carbine silhouette: long clean spine with twin cooling rails and a single focused emitter.
     addBox(model, 0.1, 0.1, 0.42, 0, 0.01, -0.39, materials.shell);
     addBox(model, 0.035, 0.055, 0.48, -0.11, 0.06, -0.28, materials.ceramic);
@@ -186,7 +205,7 @@ export function createWeaponView(camera: THREE.PerspectiveCamera): WeaponView {
   camera.add(root);
 
   const models = new Map<WeaponId, { model: THREE.Group; flash: THREE.Group }>();
-  for (const id of WEAPON_ORDER) models.set(id, createModel(id));
+
 
   let activeWeapon: WeaponId = 'pulsar';
   let recoil = 0;
@@ -198,6 +217,7 @@ export function createWeaponView(camera: THREE.PerspectiveCamera): WeaponView {
     const existing = models.get(activeWeapon);
     if (existing) root.remove(existing.model);
     activeWeapon = weaponId;
+    if (!models.has(activeWeapon)) models.set(activeWeapon, createModel(activeWeapon));
     const next = models.get(activeWeapon);
     if (next) root.add(next.model);
     recoil = 0;

@@ -7,7 +7,7 @@ export function createRadar() {
   const canvas = document.createElement('canvas');
   canvas.className = 'arena-radar';
   canvas.width = canvas.height = 320;
-  canvas.setAttribute('aria-label', 'Dustline 09 · relay and allies');
+  canvas.setAttribute('aria-label', 'Dustline 09 · merkez ve takım arkadaşları');
   document.getElementById('game-hud')!.append(canvas);
   const c = canvas.getContext('2d')!;
   const scale = 144 / ARENA.halfExtent;

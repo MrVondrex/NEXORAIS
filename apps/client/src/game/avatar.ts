@@ -11,7 +11,8 @@ function labelSprite(name: string, accent: string): THREE.Sprite {
   context.clearRect(0, 0, canvas.width, canvas.height);
   context.fillStyle = 'rgba(20, 28, 31, 0.88)';
   context.beginPath();
-  context.roundRect(14, 18, 484, 92, 12);
+  if (context.roundRect) context.roundRect(14, 18, 484, 92, 12);
+  else context.rect(14, 18, 484, 92);
   context.fill();
   context.strokeStyle = accent;
   context.lineWidth = 5;
@@ -58,7 +59,17 @@ export interface AvatarView {
 }
 
 /** A stylized, readable operator silhouette; with independent leg joints. */
-export function createAvatar(name: string, accentHex: string): AvatarView {
+export function createAvatar(name: string, accentHex: string, lite=false): AvatarView {
+  if (lite) {
+    const root=new THREE.Group(), rig=new THREE.Group();
+    root.add(rig);
+    // Match the Canvas silhouette without allocating a full animated mesh or a name texture.
+    const material=new THREE.MeshBasicMaterial();
+    addPart(rig,new THREE.BoxGeometry(.60,.54,.48),material,0,1.90,0);
+    addPart(rig,new THREE.BoxGeometry(.84,.84,.53),material,0,1.20,0);
+    for (const side of [-1,1]) addPart(rig,new THREE.BoxGeometry(.26,.85,.36),material,.2*side,.425,0);
+    return {root,target:new THREE.Vector3(),targetYaw:0,updateStride(){}};
+  }
   const accent = new THREE.Color(accentHex);
   const armor = new THREE.MeshStandardMaterial({ color: 0x46535a, roughness: 0.78, metalness: 0.34 });
   const dark = new THREE.MeshStandardMaterial({ color: 0x1c252a, roughness: 0.72, metalness: 0.42 });

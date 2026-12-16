@@ -19,6 +19,8 @@ export class GameAudio {
       shard: [320, 125, 'square', 0.07],
       vector: [245, 105, 'triangle', 0.045],
       nova: [115, 48, 'sawtooth', 0.12],
+      echo: [535, 180, 'triangle', 0.08],
+      aurora: [860, 340, 'sine', 0.15],
       specter: [720, 260, 'sine', 0.11],
     };
     const [start, end, type, duration] = tones[weapon];

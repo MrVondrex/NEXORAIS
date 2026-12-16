@@ -46,13 +46,13 @@ const TARGET_ANCHORS = [
 ];
 
 /** Local offline operators. They are never inserted into the Colyseus room or online player list. */
-export function createTrainingTargets(scene: THREE.Scene): TrainingTarget[] {
+export function createTrainingTargets(scene: THREE.Scene, lite=false): TrainingTarget[] {
   const targets: TrainingTarget[] = [];
 
   TARGET_ANCHORS.forEach((anchor, index) => {
     const accentHex = TARGET_ACCENTS[index % TARGET_ACCENTS.length];
-    const name = 'SENTINEL 0' + (index + 1);
-    const avatar = createAvatar(name, accentHex);
+    const name = 'NÖBETÇİ 0' + (index + 1);
+    const avatar = createAvatar(name, accentHex, lite);
     const root = avatar.root;
     root.scale.setScalar(0.86);
 
