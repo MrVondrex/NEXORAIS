@@ -35,7 +35,7 @@ test('ray-AABB detects cover and ignores rays outside its bounds', () => {
 });
 
 test('weapon registry exposes five unique, validated arcade weapons', () => {
-  assert.equal(Object.keys(WEAPONS).length, 5);
+  assert.equal(Object.keys(WEAPONS).length, 7);
   assert.equal(isWeaponId('specter'), true);
   assert.equal(isWeaponId('admin'), false);
   assert.equal(getWeaponDefinition('pulsar')?.magazineSize, 30);
