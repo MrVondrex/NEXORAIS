@@ -1,7 +1,7 @@
 {
   "name": "@nexora/server",
   "private": true,
-  "version": "0.10.0",
+  "version": "0.11.0",
   "type": "module",
   "scripts": {
     "dev": "tsx watch src/index.ts",
@@ -12,7 +12,7 @@
   "dependencies": {
     "@colyseus/schema": "5.0.52",
     "@colyseus/ws-transport": "0.18.5",
-    "colyseus": "0.18.12"
+    "@colyseus/core": "0.18.30"
   },
   "devDependencies": {
     "@types/node": "22.15.30",

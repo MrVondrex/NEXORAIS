@@ -6,3 +6,4 @@ export * from './match.js';
 export * from './economy.js';
 export * from './bot-ai.js';
 export * from './profile.js';
+export * from './bot-navigation.js';

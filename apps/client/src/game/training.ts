@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { createAvatar } from './avatar.js';
 import { SOLID_BLOCKS } from '../../../../packages/shared/src/arena.js';
 import { rayAabbDistance, raySphereDistance } from '../../../../packages/shared/src/combat.js';
-import { chooseBotIntent } from '../../../../packages/shared/src/bot-ai.js';
+import { thinkBot, newBotMemory, type BotMemory, type Contact } from '../../../../packages/shared/src/bot-navigation.js';
 import { stepPlayer, type PlayerMotion } from '../../../../packages/shared/src/movement.js';
 
 export interface TrainingTarget {
@@ -18,7 +18,11 @@ export interface TrainingTarget {
   nextAttackAt: number;
   motion: PlayerMotion;
   preferredRange: number;
-  strafePhase: number;
+  velocity: THREE.Vector3;
+  memory: BotMemory;
+  name: string;
+  kills: number;
+  updateStride: (delta: number) => void;
 }
 
 export interface TrainingProjectile {
@@ -27,6 +31,7 @@ export interface TrainingProjectile {
   speed: number;
   damage: number;
   remaining: number;
+  owner: TrainingTarget;
 }
 
 const TARGET_HEALTH = 100;
@@ -46,7 +51,8 @@ export function createTrainingTargets(scene: THREE.Scene): TrainingTarget[] {
 
   TARGET_ANCHORS.forEach((anchor, index) => {
     const accentHex = TARGET_ACCENTS[index % TARGET_ACCENTS.length];
-    const avatar = createAvatar(`SENTINEL ${String(index + 1).padStart(2, '0')}`, accentHex);
+    const name = 'SENTINEL 0' + (index + 1);
+    const avatar = createAvatar(name, accentHex);
     const root = avatar.root;
     root.scale.setScalar(0.86);
 
@@ -92,7 +98,7 @@ export function createTrainingTargets(scene: THREE.Scene): TrainingTarget[] {
       nextAttackAt: Number.POSITIVE_INFINITY,
       motion: { x: anchor.x, y: 0, z: anchor.z, velocityY: 0, grounded: true },
       preferredRange: 5.8 + (index % 3) * 1.45,
-      strafePhase: index % 2 === 0 ? 0 : Math.PI,
+      velocity: new THREE.Vector3(), memory: newBotMemory(index), name, kills: 0, updateStride: avatar.updateStride,
     });
   });
   return targets;
@@ -106,6 +112,8 @@ export function resetTrainingTargets(targets: TrainingTarget[], now = performanc
     target.respawnAt = 0;
     target.hits = 0;
     target.health = TARGET_HEALTH;
+    target.kills = 0;
+    target.memory = newBotMemory(index); target.velocity.set(0, 0, 0);
     target.nextAttackAt = now + 1000 + index * 270;
     target.healthFill.scale.x = 1;
     target.healthFill.position.x = 0;
@@ -124,10 +132,17 @@ export function updateTrainingTargets(
   deltaSeconds: number,
   wave: number,
 ): void {
+  const contacts: Contact[] = [{ id: 'practice', x: playerX, z: playerZ, y: playerY - 1.68 }];
+  for (const bot of targets) {
+    if (bot.root.visible) contacts.push({ id: bot.name, x: bot.motion.x, z: bot.motion.z, y: bot.motion.y });
+  }
   targets.forEach((target, index) => {
     if (!target.root.visible) {
       if (target.respawnAt > 0 && now >= target.respawnAt) {
         target.root.visible = true;
+        target.memory = newBotMemory(index); target.velocity.set(0, 0, 0);
+        target.motion = { x: target.anchorX, y: 0, z: target.anchorZ, velocityY: 0, grounded: true };
+        target.root.position.set(target.anchorX, 0, target.anchorZ);
         target.respawnAt = 0;
         target.hits = 0;
         target.health = TARGET_HEALTH;
@@ -138,58 +153,34 @@ export function updateTrainingTargets(
       return;
     }
 
-    const intent = chooseBotIntent({
-      botX: target.motion.x,
-      botZ: target.motion.z,
-      playerX,
-      playerZ,
-      elapsedSeconds: elapsed,
-      phase: target.phase + target.strafePhase,
-      preferredRange: target.preferredRange,
-      wave,
-    });
-    target.motion = stepPlayer(target.motion, intent, deltaSeconds);
-    target.root.position.set(target.motion.x, target.motion.y + Math.abs(Math.sin(elapsed * 4.2 + target.phase)) * 0.045, target.motion.z);
-    target.root.rotation.y = intent.yaw;
+    const self = { id: target.name, ...target.motion };
+    const { input, target: rival } = thinkBot(self, contacts, target.memory, now,
+      target.phase, target.preferredRange, wave, false);
+    target.motion = stepPlayer(target.motion, input, deltaSeconds);
+    if (deltaSeconds > 0) target.velocity.set((target.motion.x - self.x) / deltaSeconds, 0, (target.motion.z - self.z) / deltaSeconds);
+    target.root.position.set(target.motion.x, target.motion.y, target.motion.z);
+    target.updateStride(deltaSeconds);
+    const angle = input.yaw - target.root.rotation.y;
+    target.root.rotation.y += Math.atan2(Math.sin(angle), Math.cos(angle)) * Math.min(1, deltaSeconds * 16);
+    if (!rival || now < target.nextAttackAt) return;
 
-    const origin = target.root.position.clone().add(new THREE.Vector3(0, 1.35, 0));
-    const playerPoint = new THREE.Vector3(playerX, playerY, playerZ);
-    const toPlayer = playerPoint.clone().sub(origin);
-    const distance = toPlayer.length();
-    if (distance > 1.4 && distance < 27 && now >= target.nextAttackAt) {
-      const blocked = SOLID_BLOCKS.some((block) => {
-        const direction = toPlayer.clone().normalize();
-        const hitDistance = rayAabbDistance(
-          { x: origin.x, y: origin.y, z: origin.z },
-          { x: direction.x, y: direction.y, z: direction.z },
-          block,
-          distance,
-        );
-        return hitDistance !== null && hitDistance < distance - 0.5;
-      });
-      const pressure = Math.min(4, Math.max(1, wave));
-      target.nextAttackAt = now + Math.max(760, 1780 - pressure * 180) + (index % 3) * 95;
-      if (!blocked) {
-        // A small deterministic lead error leaves room for movement and dash to matter.
-        const aimOffset = new THREE.Vector3(
-          Math.sin(elapsed * 0.8 + target.phase) * 0.62,
-          Math.cos(elapsed * 0.55 + target.phase) * 0.16,
-          Math.cos(elapsed * 0.72 + target.phase) * 0.62,
-        );
-        const direction = playerPoint.add(aimOffset).sub(origin).normalize();
-        const mesh = new THREE.Mesh(PROJECTILE_GEOMETRY, PROJECTILE_MATERIAL);
-        mesh.position.copy(origin).addScaledVector(direction, 0.7);
-        mesh.castShadow = false;
-        scene.add(mesh);
-        projectiles.push({
-          mesh,
-          direction,
-          speed: 13.2 + pressure * 0.85,
-          damage: 7 + pressure * 1.35,
-          remaining: 2.4,
-        });
-      }
-    }
+    const pressure = Math.min(4, Math.max(1, wave));
+    const duel = rival.id !== 'practice';
+    target.nextAttackAt = now + (duel ? 680 : 1560 - pressure * 160) + (index % 3) * 80;
+    const origin = new THREE.Vector3(target.motion.x, target.motion.y + 1.35, target.motion.z);
+    const direction = new THREE.Vector3(rival.x, rival.y + (duel ? 1.05 : 1.5), rival.z);
+    // Lead moving sentinels slightly. The human can dodge the slower pulses.
+    const prediction = Math.min(0.58, direction.distanceTo(origin) / 21);
+    const other = targets.find(bot => bot.name === rival.id);
+    if (other) direction.addScaledVector(other.velocity, prediction);
+    direction.x += Math.sin(elapsed * 1.9 + target.phase) * (duel ? 0.25 : 0.56);
+    direction.z += Math.cos(elapsed * 1.6 + target.phase) * (duel ? 0.25 : 0.56);
+    direction.sub(origin).normalize();
+    const mesh = new THREE.Mesh(PROJECTILE_GEOMETRY, PROJECTILE_MATERIAL);
+    mesh.position.copy(origin);
+    scene.add(mesh);
+    projectiles.push({ mesh, owner: target, direction, speed: duel ? 21 : 13.2 + pressure * 0.85,
+      damage: 7 + pressure * 1.35, remaining: 2.4 });
   });
 }
 
@@ -203,36 +194,39 @@ export function updateTrainingProjectiles(
   playerY: number,
   playerZ: number,
   delta: number,
-  onImpact: (damage: number) => void,
+  targets: TrainingTarget[],
+  now: number,
+  onDuel: (attacker: TrainingTarget, victim: TrainingTarget) => void,
+  onImpact: (damage: number, attacker: TrainingTarget) => void,
 ): void {
   for (let index = projectiles.length - 1; index >= 0; index -= 1) {
     const projectile = projectiles[index];
     projectile.remaining -= delta;
     const stepDistance = projectile.speed * delta;
-    const origin = projectile.mesh.position;
-    const blocked = SOLID_BLOCKS.some((block) => rayAabbDistance(
-      { x: origin.x, y: origin.y, z: origin.z },
-      { x: projectile.direction.x, y: projectile.direction.y, z: projectile.direction.z },
-      block,
-      stepDistance,
-    ) !== null);
-    if (blocked) {
-      scene.remove(projectile.mesh);
-      projectiles.splice(index, 1);
-      continue;
+    const { mesh, direction, owner } = projectile;
+    const origin = mesh.position;
+    let nearest = stepDistance;
+    let hit: 'cover' | 'player' | TrainingTarget | undefined;
+    for (const block of SOLID_BLOCKS) {
+      const distance = rayAabbDistance(origin, direction, block, nearest);
+      if (distance !== null) { nearest = distance; hit = 'cover'; }
     }
-    const hitDistance = raySphereDistance(
-      { x: origin.x, y: origin.y, z: origin.z },
-      { x: projectile.direction.x, y: projectile.direction.y, z: projectile.direction.z },
-      { x: playerX, y: playerY, z: playerZ },
-      0.52,
-      stepDistance,
-    );
-    if (hitDistance !== null) {
-      scene.remove(projectile.mesh);
+    const playerHit = raySphereDistance(origin, direction, { x: playerX, y: playerY, z: playerZ }, 0.52, nearest);
+    if (playerHit !== null) { nearest = playerHit; hit = 'player'; }
+    for (const bot of targets) {
+      if (!bot.root.visible || owner === bot) continue;
+      const center = { x: bot.motion.x, y: bot.motion.y + 1.05, z: bot.motion.z };
+      const distance = raySphereDistance(origin, direction, center, 0.58, nearest);
+      if (distance !== null) { nearest = distance; hit = bot; }
+    }
+    if (hit) {
+      scene.remove(mesh);
       projectiles.splice(index, 1);
-      onImpact(projectile.damage);
-      // An impact may finish the run and clear the entire projectile pool.
+      if (hit === 'player') onImpact(projectile.damage, owner);
+      else if (hit !== 'cover' && damageTrainingTarget(hit, 25, now)) {
+        owner.kills++;
+        onDuel(owner, hit);
+      }
       if (projectiles.length === 0) return;
       continue;
     }

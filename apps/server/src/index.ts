@@ -1,4 +1,4 @@
-import { createEndpoint, createRouter, defineRoom, defineServer, LobbyRoom } from 'colyseus';
+import { matchMaker, createEndpoint, createRouter, defineRoom, defineServer, LobbyRoom } from '@colyseus/core';
 import { WebSocketTransport } from '@colyseus/ws-transport';
 import { ArenaRoom } from './rooms/ArenaRoom.js';
 
@@ -15,7 +15,7 @@ const health = createEndpoint('/healthz', {
 }, async () => ({
   status: 'ok',
   service: 'nexora-game-server',
-  version: '0.10.0',
+  version: '0.11.0',
   uptimeSeconds: Math.floor((Date.now() - startedAt) / 1000),
 }));
 
@@ -33,3 +33,10 @@ const server = defineServer({
 
 await server.listen(port);
 console.info(`[NEXORA] Game server listening on port ${port}`);
+
+// Recreate one permanent listing on process start, even after a Render cold start.
+const listing = await matchMaker.createRoom('nexora_arena', {
+  serverName: 'NEXORA • DUSTLINE 09', gameMode: 'relay-clash', mapId: 'dustline-09', fillTo: 2,
+});
+const publicRoom = matchMaker.getLocalRoomById(listing.roomId);
+if (publicRoom instanceof ArenaRoom) await publicRoom.pinPublicRoom();

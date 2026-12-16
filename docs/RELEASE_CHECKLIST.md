@@ -1,11 +1,11 @@
-# NEXORA 0.10.0 release checklist
+# NEXORA 0.11.0 release checklist
 
 ## Before calling this a public launch
 
-- [ ] Install dependencies on Node 22.12+ with `npm install` and commit the generated `package-lock.json`.
+- [ ] Install dependencies on Node 22.16 with `npm ci`.
 - [ ] Run `npm run check` successfully.
 - [ ] Build both Docker targets (`web` and `server`) successfully.
-- [ ] Deploy the Colyseus server behind HTTPS and confirm `GET /healthz` returns 200 with version `0.10.0`.
+- [ ] Deploy the Colyseus server behind HTTPS and confirm `GET /healthz` returns 200 with version `0.11.0`.
 - [ ] Build the client with `VITE_SERVER_URL=https://<your-game-api-host>`.
 - [ ] Confirm the browser uses a secure WebSocket (`wss://`) to the deployed server.
 - [ ] Create a public room in browser A and confirm it appears in browser B's live server list.
@@ -39,10 +39,9 @@
 - One server process for this release. Multi-instance operation requires shared Colyseus Presence and a compatible matchmaking Driver.
 - Monitoring and automatic restart enabled by the hosting platform.
 
-## Known blockers / not included in 0.10.0
+## Known blockers / not included in 0.11.0
 
 - No public game domain or hosting account is provisioned by this source package.
-- No committed npm lockfile is included because this environment could not reach the npm registry to resolve the dependency tree. Generate and commit it after a successful install.
 - No player account service, PostgreSQL profile persistence, cross-device profile sync, bans, user reports or moderation dashboard. Profile XP, daily missions and emblems are stored locally and are not server-verified.
 - No production anti-cheat, reconnect persistence, DDoS protection or measured 16-player load certification.
 - No 2.5D fallback renderer; WebGL 2 is required.

@@ -1,4 +1,3 @@
-
 import { Callbacks, Client } from '@colyseus/sdk';
 import type { PlayerInput } from '../../../../packages/shared/src/movement.js';
 import type { WeaponId } from '../../../../packages/shared/src/weapons.js';
@@ -97,11 +96,13 @@ interface PlayerSchemaLike {
 
 const configuredServerUrl = import.meta.env.VITE_SERVER_URL?.trim();
 const localServerUrl = `${window.location.protocol}//${window.location.hostname}:2567`;
-const SERVER_URL = (configuredServerUrl || localServerUrl).replace(/\/$/, '');
+const useLocalServer = import.meta.env.DEV || ['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname);
+const defaultServerUrl = useLocalServer ? localServerUrl : 'https://nexora-server-3oaz.onrender.com';
+const SERVER_URL = (configuredServerUrl || defaultServerUrl).replace(/\/$/, '');
 
 export type ArenaJoinRequest =
   | { type: 'quick' }
-  | { type: 'create'; serverName: string; maxPlayers: number; visibility: 'public' | 'private' }
+  | { type: 'create'; serverName: string; maxPlayers: number; visibility: 'public' | 'private'; fillTo: number }
   | { type: 'join'; roomId: string };
 
 export interface RoomBrowserEntry {
@@ -219,6 +220,7 @@ export async function connectArena(
         serverName: request.serverName,
         maxPlayers: request.maxPlayers,
         visibility: request.visibility,
+        fillTo: request.fillTo,
       })
     : request.type === 'join'
       ? await client.joinById(request.roomId, { name })
@@ -228,8 +230,15 @@ export async function connectArena(
   const players = new Map<string, PlayerSnapshot>();
   let intentionalLeave = false;
 
+  // Render one snapshot for all changes in an incoming state patch.
+  let pending = false;
   const publish = (): void => {
-    handlers.onPlayersChanged([...players.values()]);
+    if (pending) return;
+    pending = true;
+    queueMicrotask(() => {
+      pending = false;
+      if (!intentionalLeave) handlers.onPlayersChanged([...players.values()]);
+    });
   };
 
   const addPlayer = (player: PlayerSchemaLike, id: string): void => {

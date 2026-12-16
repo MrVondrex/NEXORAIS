@@ -38,7 +38,7 @@ export function applyGraphicsPreset(
   const deviceRatio = window.devicePixelRatio || 1;
   renderer.setPixelRatio(Math.min(deviceRatio, profile.maxDevicePixelRatio) * profile.resolutionScale);
   renderer.shadowMap.enabled = profile.shadows;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.setSize(window.innerWidth, window.innerHeight, false);
   return requested === 'auto' ? `AUTO · ${profile.label}` : profile.label;
 }

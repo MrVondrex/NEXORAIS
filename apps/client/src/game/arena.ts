@@ -1,357 +1,187 @@
 import * as THREE from 'three';
-import { SOLID_BLOCKS } from '../../../../packages/shared/src/arena.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { SOLID_BLOCKS, type SolidBlock } from '../../../../packages/shared/src/arena.js';
+import { paint, seeded, stencil, surface } from './surfaces.js';
 
-/**
- * DUSTLINE-09 visual pass.
- * Art direction: readable classic arena layout with a modern, restrained industrial finish.
- * Repeated details are instanced; the scene intentionally avoids expensive real-time shadows.
- */
+const sand = surface('stucco'), masonry = surface('stone'), timber = surface('wood');
+const finish = (color: number, map?: THREE.Texture) => new THREE.MeshStandardMaterial({ color, map: map ?? null, roughness: 0.93 });
+const wall = finish(0xffffff, sand), stone = finish(0xffffff, masonry), cream = finish(0xffefd6);
+const sienna = finish(0xd77e56, sand), lime = finish(0xfffdf5), dark = finish(0x302f2a);
+const sea = finish(0x316b6b), teal = finish(0x54918b), rust = finish(0xbb5035);
+const wood = finish(0xffffff, timber), beams = finish(0x906749), iron = finish(0x444848);
+const markA = stencil('A', '#a73116'), markB = stencil('B', '#115c61'), label = stencil('09', '#fff1c4');
+const pi = Math.PI;
 
-function seededTexture(base: string, seed: number, repeatX: number, repeatY: number): THREE.CanvasTexture {
-  const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 512;
-  const context = canvas.getContext('2d');
-  if (!context) throw new Error('Canvas 2D is required to create NEXORA surface textures.');
-
-  context.fillStyle = base;
-  context.fillRect(0, 0, 512, 512);
-
-  let state = seed >>> 0;
-  const random = (): number => {
-    state = (state * 1664525 + 1013904223) >>> 0;
-    return state / 0x100000000;
-  };
-
-  for (let index = 0; index < 6200; index += 1) {
-    const shade = random() > 0.5 ? 255 : 0;
-    const alpha = 0.025 + random() * 0.075;
-    context.fillStyle = `rgba(${shade}, ${shade}, ${shade}, ${alpha})`;
-    const size = 1 + random() * 2.2;
-    context.fillRect(random() * 512, random() * 512, size, size);
+// Bake transforms and world-scaled UVs once. Even small details share a draw
+// call with the rest of their material, independent of the number of buildings.
+class Scenery {
+  private pieces = new Map<THREE.Material, THREE.BufferGeometry[]>();
+  private frame = new THREE.Matrix4();
+  face(x: number, z: number, yaw: number): void {
+    this.frame.makeRotationY(yaw).setPosition(x, 0, z);
   }
-
-  context.strokeStyle = 'rgba(24, 31, 34, 0.12)';
-  context.lineWidth = 2;
-  context.strokeRect(8, 8, 496, 496);
-  context.strokeStyle = 'rgba(245, 238, 220, 0.12)';
-  context.lineWidth = 1;
-  context.beginPath();
-  context.moveTo(0, 255);
-  context.lineTo(512, 255);
-  context.moveTo(255, 0);
-  context.lineTo(255, 512);
-  context.stroke();
-
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.wrapS = THREE.RepeatWrapping;
-  texture.wrapT = THREE.RepeatWrapping;
-  texture.repeat.set(repeatX, repeatY);
-  texture.anisotropy = 4;
-  return texture;
-}
-
-const concreteMap = seededTexture('#a69f8e', 901, 3, 3);
-const floorMap = seededTexture('#827f73', 907, 5, 5);
-const paintMap = seededTexture('#465158', 913, 2, 2);
-
-const material = {
-  concrete: new THREE.MeshStandardMaterial({ map: concreteMap, roughness: 0.94, metalness: 0.04 }),
-  floor: new THREE.MeshStandardMaterial({ map: floorMap, roughness: 0.98, metalness: 0.02 }),
-  dark: new THREE.MeshStandardMaterial({ map: paintMap, color: 0xadb8ba, roughness: 0.78, metalness: 0.42 }),
-  steel: new THREE.MeshStandardMaterial({ color: 0x68757a, roughness: 0.52, metalness: 0.72 }),
-  shadow: new THREE.MeshStandardMaterial({ color: 0x222b2e, roughness: 0.85, metalness: 0.24 }),
-  teal: new THREE.MeshStandardMaterial({ color: 0x4d9994, emissive: 0x173f3d, emissiveIntensity: 0.42, roughness: 0.48, metalness: 0.34 }),
-  tealGlass: new THREE.MeshStandardMaterial({ color: 0x315e61, emissive: 0x102d30, emissiveIntensity: 0.4, roughness: 0.22, metalness: 0.62 }),
-  amber: new THREE.MeshStandardMaterial({ color: 0xd69a4e, roughness: 0.7, metalness: 0.18 }),
-  pale: new THREE.MeshStandardMaterial({ color: 0xd2c7ad, roughness: 0.84, metalness: 0.06 }),
-  black: new THREE.MeshStandardMaterial({ color: 0x141c20, roughness: 0.76, metalness: 0.38 }),
-};
-
-function addBox(
-  scene: THREE.Scene,
-  surface: THREE.Material,
-  x: number,
-  y: number,
-  z: number,
-  width: number,
-  height: number,
-  depth: number,
-  castShadow = true,
-): THREE.Mesh {
-  const mesh = new THREE.Mesh(new THREE.BoxGeometry(width, height, depth), surface);
-  mesh.position.set(x, y, z);
-  mesh.castShadow = castShadow;
-  mesh.receiveShadow = true;
-  scene.add(mesh);
-  return mesh;
-}
-
-function addCylinder(
-  scene: THREE.Scene,
-  surface: THREE.Material,
-  x: number,
-  y: number,
-  z: number,
-  radiusTop: number,
-  radiusBottom: number,
-  height: number,
-  segments = 10,
-): THREE.Mesh {
-  const mesh = new THREE.Mesh(new THREE.CylinderGeometry(radiusTop, radiusBottom, height, segments), surface);
-  mesh.position.set(x, y, z);
-  scene.add(mesh);
-  return mesh;
-}
-
-function addInstancedBoxes(
-  scene: THREE.Scene,
-  surface: THREE.Material,
-  positions: readonly THREE.Vector3[],
-  width: number,
-  height: number,
-  depth: number,
-): void {
-  if (positions.length === 0) return;
-  const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(width, height, depth), surface, positions.length);
-  const dummy = new THREE.Object3D();
-  positions.forEach((position, index) => {
-    dummy.position.copy(position);
-    dummy.updateMatrix();
-    mesh.setMatrixAt(index, dummy.matrix);
-  });
-  mesh.instanceMatrix.needsUpdate = true;
-  mesh.castShadow = false;
-  mesh.receiveShadow = true;
-  scene.add(mesh);
-}
-
-function addWallRun(scene: THREE.Scene, horizontal: boolean, coordinate: number): void {
-  const inward = -Math.sign(coordinate);
-  if (horizontal) {
-    addBox(scene, material.concrete, 0, 2.62, coordinate, 52, 5.24, 0.9);
-    addBox(scene, material.shadow, 0, 0.38, coordinate + inward * 0.48, 52, 0.76, 0.12);
-    addBox(scene, material.steel, 0, 5.1, coordinate, 52, 0.24, 1.05);
-    addBox(scene, material.teal, 0, 4.64, coordinate + inward * 0.49, 48, 0.055, 0.045);
-
-    const pilasters: THREE.Vector3[] = [];
-    for (let x = -23; x <= 23; x += 5.75) pilasters.push(new THREE.Vector3(x, 2.58, coordinate + inward * 0.49));
-    addInstancedBoxes(scene, material.pale, pilasters, 0.18, 4.45, 0.08);
-
-    const vents: THREE.Vector3[] = [];
-    for (let x = -20; x <= 20; x += 10) {
-      for (let line = 0; line < 4; line += 1) vents.push(new THREE.Vector3(x, 2.12 + line * 0.14, coordinate + inward * 0.56));
+  add(material: THREE.Material, geo: THREE.BufferGeometry, x: number, y: number, z: number,
+      roll = 0, tilt = 0): void {
+    geo.rotateX(tilt).rotateZ(roll).translate(x, y, z).applyMatrix4(this.frame);
+    if (!this.pieces.has(material)) this.pieces.set(material, []);
+    this.pieces.get(material)!.push(geo);
+  }
+  box(m: THREE.MeshStandardMaterial, x: number, y: number, z: number, w: number, h: number, d: number,
+      roll = 0, tilt = 0): void {
+    const g = new THREE.BoxGeometry(w, h, d);
+    if (m.map) {
+      const uv = g.attributes.uv;
+      const scale = m === wood ? 2.6 : 4;
+      for (let i = 0; i < uv.count; i++) {
+        const side = i < 8, cap = i >= 8 && i < 16;
+        uv.setXY(i, uv.getX(i) * (side ? d : w) / scale, uv.getY(i) * (cap ? d : h) / scale);
+      }
     }
-    addInstancedBoxes(scene, material.black, vents, 1.35, 0.035, 0.035);
-  } else {
-    addBox(scene, material.concrete, coordinate, 2.62, 0, 0.9, 5.24, 52);
-    addBox(scene, material.shadow, coordinate + inward * 0.48, 0.38, 0, 0.12, 0.76, 52);
-    addBox(scene, material.steel, coordinate, 5.1, 0, 1.05, 0.24, 52);
-    addBox(scene, material.teal, coordinate + inward * 0.49, 4.64, 0, 0.045, 0.055, 48);
-
-    const pilasters: THREE.Vector3[] = [];
-    for (let z = -23; z <= 23; z += 5.75) pilasters.push(new THREE.Vector3(coordinate + inward * 0.49, 2.58, z));
-    addInstancedBoxes(scene, material.pale, pilasters, 0.08, 4.45, 0.18);
-
-    const vents: THREE.Vector3[] = [];
-    for (let z = -20; z <= 20; z += 10) {
-      for (let line = 0; line < 4; line += 1) vents.push(new THREE.Vector3(coordinate + inward * 0.56, 2.12 + line * 0.14, z));
-    }
-    addInstancedBoxes(scene, material.black, vents, 0.035, 0.035, 1.35);
+    this.add(m, g, x, y, z, roll, tilt);
   }
-}
-
-function detailCoverBlock(scene: THREE.Scene, block: (typeof SOLID_BLOCKS)[number]): void {
-  const { x, z, width, depth, height } = block;
-  const halfDepth = depth / 2;
-  const halfWidth = width / 2;
-
-  // Heavy concrete shell with a steel foot and a distinct top coping.
-  addBox(scene, material.shadow, x, 0.2, z, width + 0.24, 0.4, depth + 0.24);
-  addBox(scene, material.concrete, x, height / 2, z, width, height, depth);
-  addBox(scene, material.steel, x, height - 0.07, z, width + 0.16, 0.14, depth + 0.16);
-  addBox(scene, material.teal, x, height - 0.15, z + halfDepth + 0.09, width * 0.52, 0.055, 0.035);
-
-  // Front armor plate and its three inset ribs.
-  addBox(scene, material.dark, x, Math.min(height - 0.72, 1.55), z + halfDepth + 0.025, width * 0.62, 0.72, 0.06);
-  const ribs: THREE.Vector3[] = [];
-  for (let line = 0; line < 3; line += 1) {
-    ribs.push(new THREE.Vector3(x, Math.min(height - 0.58, 1.3) + line * 0.16, z + halfDepth + 0.065));
-  }
-  addInstancedBoxes(scene, material.steel, ribs, width * 0.48, 0.035, 0.025);
-
-  // Small corner guards make each cover read as a designed prop, not a plain cube.
-  for (const sideX of [-1, 1]) {
-    addBox(scene, material.shadow, x + sideX * (halfWidth - 0.12), height * 0.52, z + halfDepth + 0.055, 0.12, height * 0.82, 0.1);
-    addBox(scene, material.amber, x + sideX * (halfWidth - 0.12), height - 0.25, z + halfDepth + 0.11, 0.12, 0.12, 0.035);
-  }
-
-  // Rear armor and side rails keep every approach visually authored, not a single flat face.
-  addBox(scene, material.dark, x, Math.min(height - 0.7, 1.52), z - halfDepth - 0.025, width * 0.58, 0.68, 0.06);
-  for (const sideX of [-1, 1]) {
-    addBox(scene, material.steel, x + sideX * (halfWidth + 0.025), height * 0.54, z, 0.06, height * 0.72, depth * 0.58);
-    addBox(scene, material.amber, x + sideX * (halfWidth + 0.055), height - 0.22, z, 0.035, 0.12, depth * 0.22);
-  }
-
-  if (width >= 3.2 && depth <= 3.2) {
-    // Freight housings receive a stronger silhouette: framed service doors, caution bands and ID plates.
-    addBox(scene, material.shadow, x, height * 0.54, z + halfDepth + 0.09, width * 0.42, height * 0.48, 0.055);
-    addBox(scene, material.steel, x, height * 0.54, z + halfDepth + 0.13, width * 0.34, height * 0.4, 0.035);
-    for (let stripe = 0; stripe < 4; stripe += 1) {
-      addBox(scene, material.amber, x - width * 0.15 + stripe * width * 0.1, height * 0.22, z + halfDepth + 0.155, 0.055, 0.36, 0.025);
-    }
-    addBox(scene, material.teal, x, height * 0.82, z + halfDepth + 0.14, width * 0.28, 0.075, 0.035);
-    const fasteners: THREE.Vector3[] = [];
-    for (const side of [-1, 1]) {
-      for (const level of [0.38, 0.72]) fasteners.push(new THREE.Vector3(x + side * (width * 0.25), height * level, z + halfDepth + 0.16));
-    }
-    addInstancedBoxes(scene, material.pale, fasteners, 0.075, 0.075, 0.025);
-  }
-}
-
-function addSign(scene: THREE.Scene, label: string, x: number, y: number, z: number, rotationY: number, accent = '#d69a4e'): void {
-  const group = new THREE.Group();
-  const board = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.62, 0.12), material.shadow);
-  group.add(board);
-
-  const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 144;
-  const context = canvas.getContext('2d');
-  if (context) {
-    context.fillStyle = '#202a2e';
-    context.fillRect(0, 0, 512, 144);
-    context.fillStyle = accent;
-    context.fillRect(0, 0, 14, 144);
-    context.fillStyle = '#e6dfcf';
-    context.font = '700 60px Arial, sans-serif';
-    context.textAlign = 'center';
-    context.textBaseline = 'middle';
-    context.fillText(label, 270, 75, 450);
-    context.fillStyle = 'rgba(255,255,255,.16)';
-    context.fillRect(24, 15, 460, 2);
-  }
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  const face = new THREE.Mesh(new THREE.PlaneGeometry(2.06, 0.52), new THREE.MeshBasicMaterial({ map: texture }));
-  face.position.z = 0.067;
-  group.add(face);
-  group.position.set(x, y, z);
-  group.rotation.y = rotationY;
-  scene.add(group);
-}
-
-function addLamp(scene: THREE.Scene, x: number, z: number, color: number): void {
-  addBox(scene, material.shadow, x, 4.62, z, 0.22, 0.68, 0.22);
-  addBox(scene, material.steel, x, 4.25, z, 0.44, 0.12, 0.44);
-  const lensMaterial = new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 1.1, roughness: 0.3 });
-  addBox(scene, lensMaterial, x, 4.16, z, 0.3, 0.08, 0.3);
-}
-
-function addCenterRelay(scene: THREE.Scene): void {
-  // The central landmark is intentionally asymmetrical, with a readable silhouette from every lane.
-  addCylinder(scene, material.shadow, 0, 0.08, 0, 1.62, 1.72, 0.16, 8);
-  addCylinder(scene, material.steel, 0, 0.19, 0, 1.48, 1.55, 0.08, 8);
-  addBox(scene, material.shadow, 0, 2.6, 0, 2.8, 5.2, 2.8);
-  addBox(scene, material.concrete, 0, 2.55, 0, 2.46, 4.82, 2.46);
-  addBox(scene, material.dark, 0, 2.5, 1.255, 1.6, 2.7, 0.1);
-  addBox(scene, material.tealGlass, 0, 2.54, 1.32, 1.23, 2.2, 0.045);
-  addBox(scene, material.amber, 0, 5.02, 0, 3.1, 0.16, 3.1);
-  addBox(scene, material.shadow, 0, 5.22, 0, 2.55, 0.16, 2.55);
-  addCylinder(scene, material.teal, 0, 5.55, 0, 0.16, 0.2, 0.54, 8);
-
-  for (const side of [-1, 1]) {
-    addBox(scene, material.steel, side * 1.54, 2.35, 0, 0.13, 3.85, 0.13);
-    addBox(scene, material.amber, side * 1.63, 2.35, 0, 0.055, 1.05, 0.055);
-    addBox(scene, material.steel, 0, 2.35, side * 1.54, 0.13, 3.85, 0.13);
-  }
-  addSign(scene, 'NEXORA // MID', 0, 4.05, 1.43, 0, '#d69a4e');
-}
-
-function addFloorMarkings(scene: THREE.Scene): void {
-  const mutedPaint = new THREE.MeshStandardMaterial({ color: 0xb5a67f, roughness: 0.95, metalness: 0.02 });
-  const darkPaint = new THREE.MeshStandardMaterial({ color: 0x555d5a, roughness: 0.95 });
-  const laneLines: THREE.Vector3[] = [];
-  for (const axis of [-1, 1]) {
-    for (let step = 0; step < 7; step += 1) {
-      laneLines.push(new THREE.Vector3(axis * (4.9 + step * 1.15), 0.006, -20 + step * 0.1));
-      laneLines.push(new THREE.Vector3(axis * (4.9 + step * 1.15), 0.006, 20 - step * 0.1));
+  build(scene: THREE.Scene): void {
+    for (const [mat, list] of this.pieces) {
+      const mesh = new THREE.Mesh(mergeGeometries(list, false), mat);
+      mesh.castShadow = !mat.transparent;
+      mesh.receiveShadow = true;
+      scene.add(mesh);
+      for (const geo of list) geo.dispose();
     }
   }
-  addInstancedBoxes(scene, mutedPaint, laneLines, 0.08, 0.012, 2.6);
-
-  for (const z of [-17, 17]) {
-    addBox(scene, darkPaint, 0, 0.006, z, 5.2, 0.012, 0.13);
-    addBox(scene, mutedPaint, 0, 0.008, z, 2.2, 0.014, 0.055);
-  }
-
-  // Repeated floor service plates are instanced to keep the material language rich without a draw-call spike.
-  const plates: THREE.Vector3[] = [];
-  for (const x of [-20, -10, 10, 20]) {
-    for (const z of [-20, -10, 10, 20]) plates.push(new THREE.Vector3(x, 0.014, z));
-  }
-  addInstancedBoxes(scene, material.steel, plates, 1.15, 0.028, 0.62);
 }
 
-function addIndustrialBackdrop(scene: THREE.Scene): void {
-  // Tall silhouettes beyond the playable wall create a believable facility skyline without adding collision clutter.
-  const towers = [
-    { x: -31.5, z: -18, w: 8.5, d: 9, h: 10.5 },
-    { x: 31.5, z: -17, w: 9, d: 10, h: 12.5 },
-    { x: -32, z: 18, w: 10, d: 8, h: 11.5 },
-    { x: 32, z: 18, w: 8, d: 9, h: 10 },
-  ];
-  const towerFaces: THREE.Vector3[] = [];
-  for (const tower of towers) {
-    addBox(scene, material.shadow, tower.x, tower.h * 0.42, tower.z, tower.w + 0.5, tower.h * 0.84, tower.d + 0.5, false);
-    addBox(scene, material.concrete, tower.x, tower.h * 0.44, tower.z, tower.w, tower.h * 0.88, tower.d, false);
-    addBox(scene, material.dark, tower.x, tower.h * 0.9, tower.z, tower.w + 0.42, 0.32, tower.d + 0.42, false);
-    addBox(scene, material.steel, tower.x, tower.h * 0.9 + 0.22, tower.z, tower.w * 0.88, 0.12, tower.d * 0.88, false);
-    for (let level = 0; level < 4; level += 1) {
-      const yy = 1.9 + level * 1.65;
-      if (yy > tower.h - 1) continue;
-      towerFaces.push(new THREE.Vector3(tower.x - tower.w * 0.28, yy, tower.z - tower.d * 0.5 - 0.045));
-      towerFaces.push(new THREE.Vector3(tower.x + tower.w * 0.28, yy, tower.z - tower.d * 0.5 - 0.045));
-      addBox(scene, material.black, tower.x, yy + 0.55, tower.z - tower.d * 0.5 - 0.052, tower.w * 0.72, 0.075, 0.04, false);
+function cover(s: Scenery, block: SolidBlock): void {
+  const {x, z, width: w, depth: d, height: h} = block;
+  const cargo = h < 3, center = x === 0 && z === 0;
+  s.face(x, z, 0);
+  s.box(cargo ? wood : center ? sea : h > 4 ? wall : stone, 0, h/2, 0, w, h, d);
+  s.box(cargo ? beams : center ? iron : cream, 0, h-0.09, 0, w+0.12, 0.18, d+0.12);
+  s.box(cargo ? iron : stone, 0, 0.24, 0, w+0.04, 0.48, d+0.04);
+  for (let i = 0; i < 4; i++) {
+    s.face(x, z, i * pi/2);
+    const span = i % 2 ? d : w, front = (i % 2 ? w : d)/2;
+    const plate = (m: THREE.Material, y: number, size: number) =>
+      s.add(m, new THREE.PlaneGeometry(size, size), 0, y, front+0.032);
+    if (cargo) {
+      for (const edge of [-1, 1]) {
+        s.box(beams, edge*(span/2-0.085), h/2, front+0.02, 0.17, h, 0.055);
+        s.box(iron, edge*(span/2-0.31), h/2, front+0.022, 0.085, h, 0.052);
+      }
+      for (let row = 0; row < 2; row++) {
+        const y = 0.67 + row*1.3;
+        s.box(beams, 0, y, front+0.04, Math.hypot(span-0.34, 1.05), 0.15, 0.08,
+          (row ? -1 : 1)*Math.atan2(1.05, span-0.34));
+        s.box(beams, 0, y-0.59, front+0.035, span, 0.14, 0.07);
+        for (const side of [-1, 1]) s.box(iron, side*(span/2-0.2), y-0.59, front+0.09, 0.42, 0.17, 0.055);
+      }
+      s.box(cream, 0.31*span, 1.72, front+0.06, 0.4, 0.24, 0.02);
+    } else if (center) {
+      plate(label, 2.58, 1.98);
+      for (const edge of [-1, 1]) s.box(iron, edge*1.26, 2.6, front, 0.23, 5.2, 0.08);
+      for (const y of [0.56, 4.2, 4.95]) s.box(cream, 0, y, front, span, 0.1, 0.08);
+      for (let j = 0; j < 6; j++) s.box(dark, 0, 0.85+j*0.092, front, 1.64, 0.042, 0.06);
+    } else {
+      s.box(h > 4 ? beams : cream, 0, h-0.3, front, span, 0.09, 0.06);
+      if (h > 4 && i % 2) {
+        plate(z < 0 ? markA : markB, 2.1, 2.1);
+      } else if (h > 4) {
+        s.box(stone, 0, 1.85, front, span, 2.78, 0.055);
+        for (let j = -2; j <= 2; j++) s.box(beams, j*0.75, h-0.53, front, 0.16, 0.17, 0.37);
+      } else if (span > 5) {
+        for (const side of [-1, 1]) {
+          s.box(wall, side*(span/2-0.38), h/2, front, 0.54, h, 0.13);
+          s.box(cream, side*(span/2-0.38), h-0.16, front, 0.66, 0.22, 0.26);
+        }
+      }
     }
-  }
-  addInstancedBoxes(scene, material.teal, towerFaces, 0.9, 0.72, 0.08);
-
-  // High service pipes, cable trays and support frames sit above the combat lanes.
-  for (const z of [-24.2, 24.2]) {
-    const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 49, 10), material.steel);
-    pipe.rotation.z = Math.PI / 2;
-    pipe.position.set(0, 5.85, z);
-    pipe.castShadow = false;
-    scene.add(pipe);
-    for (const x of [-21, -14, -7, 0, 7, 14, 21]) {
-      addBox(scene, material.shadow, x, 5.65, z, 0.16, 0.72, 0.18, false);
-      addBox(scene, material.amber, x, 6.24, z, 0.24, 0.055, 0.22, false);
-    }
-    addBox(scene, material.black, 0, 6.5, z, 50, 0.09, 0.14, false);
-  }
-  for (const x of [-24.2, 24.2]) {
-    const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 49, 10), material.steel);
-    pipe.position.set(x, 5.85, 0);
-    pipe.castShadow = false;
-    scene.add(pipe);
-    for (const z of [-20, -12, -4, 4, 12, 20]) {
-      addBox(scene, material.shadow, x, 5.62, z, 0.18, 0.76, 0.16, false);
-    }
-  }
-
-  // Roofline gantries make the map read as an enclosed transit yard rather than a flat test box.
-  for (const z of [-26.5, 26.5]) {
-    for (const x of [-20, 0, 20]) {
-      addBox(scene, material.shadow, x, 7.0, z, 0.32, 3.4, 0.32, false);
-      addBox(scene, material.steel, x, 8.72, z, 0.46, 0.16, 0.46, false);
-    }
-    addBox(scene, material.steel, 0, 8.58, z, 42, 0.22, 0.22, false);
-    addBox(scene, material.dark, 0, 7.2, z, 42, 0.12, 0.18, false);
   }
 }
 
+function gate(s: Scenery, x: number): void {
+  s.box(wood, x, 1.35, 0, 3.4, 2.7, 0.12);
+  s.add(wood, new THREE.CircleGeometry(1.7, 24, 0, pi), x, 2.7, 0.055);
+  for (let i = 0; i < 15; i++) {
+    const angle = (i + 0.5) * pi/15;
+    s.box(i % 2 ? stone : cream, x + Math.cos(angle)*1.86, 2.7+Math.sin(angle)*1.86, 0.09,
+      0.36, 0.38, 0.2, angle);
+  }
+  for (const side of [-1,1]) {
+    s.box(stone, x+side*1.85, 1.36, 0.1, 0.4, 2.72, 0.24);
+    for (const y of [0.37, 1.85, 2.95]) s.box(iron, x+side*0.84, y, 0.09, 1.59, 0.12, 0.07);
+    s.add(iron, new THREE.TorusGeometry(0.1, 0.024, 6, 12), x+side*0.24, 1.36, 0.12);
+  }
+  s.box(dark, x, 2.17, 0.071, 0.042, 4.34, 0.05);
+}
+
+function district(s: Scenery, side: number): void {
+  const random = seeded(2390 + side);
+  const yaw = side*pi/2;
+  s.face(-Math.sin(yaw)*25, -Math.cos(yaw)*25, yaw);
+  s.box(wall, 0, 2.5, -0.5, 52, 5, 1);
+  s.box(stone, 0, 0.54, 0, 50, 1.08, 0.06);
+  s.box(cream, 0, 4.94, -0.44, 51, 0.24, 1.18);
+  s.box(beams, 0, 4.7, -0.03, 50, 0.085, 0.16);
+  gate(s, side % 2 ? -4 : 2);
+  for (const x of [-21, -15, -9, 6, 13, 19, 23]) {
+    s.box(stone, x, 2.48, 0.03, 0.42, 4.96, 0.16);
+    s.box(cream, x, 4.85, 0.1, 0.59, 0.28, 0.29);
+  }
+  for (const x of [-18, -12, 10, 16]) {
+    const shutter = x < 0 ? sea : beams;
+    s.box(iron, x, 2.17, 0.05, 2.58, 2.57, 0.1);
+    for (let j = 0; j < 15; j++) s.box(shutter, x, 1.07 + j*0.15, 0.105, 2.36, 0.135, 0.046);
+    s.box(x < 0 ? teal : rust, x, 3.69, 0.26, 3.14, 0.085, 0.66, 0, 0.34);
+    for (let j = -3; j <= 3; j++) s.box(cream, x+j*0.46, 3.71, 0.26, 0.165, 0.088, 0.67, 0, 0.34);
+  }
+  for (let i = -3; i <= 3; i++) {
+    const x = i*8.4, h = 6.9+random()*5.4, z = -1.2-random()*3;
+    const facade = [wall, lime, sienna, stone][(i+side+4)%4];
+    s.box(facade, x, h/2, z-3.8, 8.38, h, 7.6);
+    s.box(cream, x, h-0.12, z-3.8, 8.54, 0.23, 7.95);
+    s.box(beams, x, h-0.41, z, 8.4, 0.12, 0.25);
+    for (let y = h-1.98; y > 5.1; y -= 2.85) {
+      for (let j = -1; j <= 1; j++) {
+        const wx = x+j*2.36;
+        s.box(cream, wx, y, z, 1.44, 1.92, 0.16);
+        s.box(dark, wx, y, z+0.09, 1.18, 1.66, 0.06);
+        s.box(cream, wx, y-0.91, z+0.13, 1.64, 0.14, 0.4);
+        const open = random() > 0.4;
+        for (const dir of [-1, 1]) {
+          const sx = wx+dir*(open ? 0.83 : 0.31);
+          s.box(sea, sx, y, z+0.13, open ? 0.4 : 0.57, 1.61, 0.09);
+          for (const dy of [-0.57, 0, 0.57]) s.box(teal, sx, y+dy, z+0.18, open ? 0.4 : 0.58, 0.055, 0.05);
+        }
+      }
+      if ((i+side)%2 === 0) {
+        s.box(cream, x, y-1.05, z+0.55, 6.88, 0.18, 1.12);
+        s.box(iron, x, y-0.13, z+1.07, 6.8, 0.07, 0.07);
+        for (let j = -10; j <= 10; j++) s.box(iron, x+j*0.334, y-0.57, z+1.07, 0.038, 0.88, 0.038);
+      }
+    }
+    if (i === 1 || i === -2) {
+      s.add(stone, new THREE.CylinderGeometry(2.28, 2.28, 1.55, 24), x, h+0.76, z-3);
+      s.add(sea, new THREE.SphereGeometry(2.32, 24, 12, 0, 2*pi, 0, pi/2), x, h+1.53, z-3);
+      s.box(iron, x, h+4.23, z-3, 0.075, 1.1, 0.075);
+    } else {
+      s.box(iron, x-1, h+1.44, z-1.4, 0.06, 3, 0.06);
+      for (const y of [2.05, 2.55, 2.86]) s.box(iron, x-1, h+y, z-1.4, 1.1, 0.039, 0.04);
+    }
+  }
+  // Overhead utility wires and cloth pennants remain above every playable route.
+  for (const depth of [3, 12]) {
+    for (const end of [-1, 1]) {
+      s.box(beams, end*25.04, 7.22, depth, 0.14, 4.6, 0.14);
+      s.box(iron, end*25.04, 9.05, depth, 0.24, 0.11, 0.6);
+    }
+    const cable = new THREE.QuadraticBezierCurve3(new THREE.Vector3(-25, 9, depth),
+      new THREE.Vector3(0, 3.6, depth+2), new THREE.Vector3(25, 9.5, depth));
+    s.add(dark, new THREE.TubeGeometry(cable, 36, 0.022, 5, false), 0, 0, 0);
+    if (depth === 12) for (let i = 0; i < 27; i++) {
+      const p = cable.getPoint(0.12+i*0.029);
+      s.add([rust, sea, cream][i%3], new THREE.ConeGeometry(0.39, 0.68, 3), p.x, p.y-0.31, p.z, pi, 0.17);
+    }
+  }
+}
 function createRelayZone(scene: THREE.Scene): THREE.MeshStandardMaterial {
   const ringMaterial = new THREE.MeshStandardMaterial({
     color: 0x63c9c7,
@@ -410,82 +240,96 @@ function createAmbientDust(scene: THREE.Scene): THREE.Points {
   return points;
 }
 
-export function createArenaScene(): THREE.Scene {
-  const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x8d968f);
-  scene.fog = new THREE.FogExp2(0x8d968f, 0.0068);
-
-  const hemisphere = new THREE.HemisphereLight(0xe8e1d0, 0x343b3b, 1.75);
-  scene.add(hemisphere);
-  const sun = new THREE.DirectionalLight(0xffe3b4, 2.25);
-  sun.position.set(-16, 28, 12);
-  sun.castShadow = true;
-  sun.shadow.mapSize.set(1024, 1024);
-  sun.shadow.camera.left = -30;
-  sun.shadow.camera.right = 30;
-  sun.shadow.camera.top = 30;
-  sun.shadow.camera.bottom = -30;
-  sun.shadow.camera.near = 0.5;
-  sun.shadow.camera.far = 80;
-  sun.shadow.bias = -0.00018;
-  sun.shadow.normalBias = 0.035;
-  scene.add(sun);
-  const coolBounce = new THREE.DirectionalLight(0x8dbabc, 0.55);
-  coolBounce.position.set(16, 10, -18);
-  scene.add(coolBounce);
-
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(54, 54), material.floor);
-  floor.rotation.x = -Math.PI / 2;
-  floor.position.y = -0.04;
+function ground(scene: THREE.Scene): void {
+  const paving = surface('flags');
+  paving.repeat.set(9, 9);
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(52, 52), finish(0xffffff, paving));
+  floor.rotation.x = -pi/2;
+  floor.position.y = -0.01;
   floor.receiveShadow = true;
   scene.add(floor);
 
-  // A subtle perimeter curb frames the playable area and anchors the map visually.
-  addBox(scene, material.shadow, 0, 0.13, -25, 52, 0.26, 1.05);
-  addBox(scene, material.shadow, 0, 0.13, 25, 52, 0.26, 1.05);
-  addBox(scene, material.shadow, -25, 0.13, 0, 1.05, 0.26, 52);
-  addBox(scene, material.shadow, 25, 0.13, 0, 1.05, 0.26, 52);
+  // A single texture anchors every prop, including on devices without shadow maps.
+  const shade = paint(1024, c => {
+    const scale = 1024/52;
+    c.translate(512, 512);
+    c.scale(scale, scale);
+    c.fillStyle = '#25170d';
+    for (const b of SOLID_BLOCKS) {
+      for (const r of [0.82, 0.45, 0.22, 0.12]) {
+        c.shadowColor = 'rgba(36,23,16,.4)';
+        c.shadowBlur = r*scale;
+        c.fillRect(b.x-b.width/2, b.z-b.depth/2, b.width, b.depth);
+      }
+    }
+    c.lineWidth = 1.95;
+    c.strokeStyle = '#302115';
+    c.shadowBlur = 22;
+    c.strokeRect(-26,-26,52,52);
+  });
+  const ao = new THREE.Mesh(floor.geometry, new THREE.MeshBasicMaterial({ map: shade, transparent: true, depthWrite: false, opacity: 0.8 }));
+  ao.rotation.x = -pi/2;
+  scene.add(ao);
 
-  addWallRun(scene, true, -25);
-  addWallRun(scene, true, 25);
-  addWallRun(scene, false, -25);
-  addWallRun(scene, false, 25);
+  const projected = paint(1024, c => {
+    const scale = 1024/52;
+    c.translate(512, 512);
+    c.scale(scale, scale);
+    c.fillStyle = '#252739';
+    for (const b of SOLID_BLOCKS) {
+      const x = b.x-b.width/2, z = b.z-b.depth/2, w = b.width, d = b.depth;
+      const dx = b.height*0.8, dz = -b.height*0.56;
+      c.beginPath();
+      c.moveTo(x,z+d); c.lineTo(x,z); c.lineTo(x+dx,z+dz);
+      c.lineTo(x+w+dx,z+dz); c.lineTo(x+w+dx,z+d+dz); c.lineTo(x+w,z+d);
+      c.fill();
+    }
+    c.fillRect(-26,-26,5,52); c.fillRect(-26,22.2,52,4);
+  });
+  const shadeMesh = new THREE.Mesh(floor.geometry, new THREE.MeshBasicMaterial({ map: projected, transparent: true, depthWrite: false, opacity: 0.34 }));
+  shadeMesh.rotation.x = -pi/2;
+  shadeMesh.position.y = 0.002;
+  scene.add(shadeMesh);
+  scene.userData.simpleShadows = shadeMesh;
+}
 
-  for (const block of SOLID_BLOCKS) {
-    if (block.x === 0 && block.z === 0) continue;
-    detailCoverBlock(scene, block);
-  }
-  addCenterRelay(scene);
-  addFloorMarkings(scene);
-  addIndustrialBackdrop(scene);
+export function createArenaScene(): THREE.Scene {
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0xb6d4e5);
+  scene.fog = new THREE.FogExp2(0xedd7bc, 0.009);
+  const sky = paint(256, c => {
+    const gradient = c.createLinearGradient(0, 0, 0, 140);
+    gradient.addColorStop(0, '#315f9d');
+    gradient.addColorStop(0.62, '#69a7d6');
+    gradient.addColorStop(0.85, '#b4d4e4');
+    gradient.addColorStop(1, '#fff0cf');
+    c.fillStyle = gradient;
+    c.fillRect(0, 0, 256, 256);
+  });
+  sky.wrapT = THREE.ClampToEdgeWrapping;
+  scene.add(new THREE.Mesh(new THREE.SphereGeometry(115, 32, 24),
+    new THREE.MeshBasicMaterial({ map: sky, side: THREE.BackSide, fog: false, toneMapped: false, depthWrite: false })));
+
+  scene.add(new THREE.HemisphereLight(0xe2eeff, 0xb69177, 1.55));
+  const sun = new THREE.DirectionalLight(0xffecd0, 2.48);
+  sun.position.set(-40, 50, 28);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(2048, 2048);
+  Object.assign(sun.shadow.camera, { left: -36, right: 36, top: 36, bottom: -36, near: 1, far: 115 });
+  sun.shadow.camera.updateProjectionMatrix();
+  sun.shadow.bias = -0.00014;
+  sun.shadow.normalBias = 0.031;
+  sun.shadow.radius = 1.35;
+  scene.add(sun);
+
+  ground(scene);
+  const scenery = new Scenery();
+  for (let side = 0; side < 4; side++) district(scenery, side);
+  for (const solid of SOLID_BLOCKS) cover(scenery, solid);
+  scenery.build(scene);
   const relayRingMaterial = createRelayZone(scene);
   const dust = createAmbientDust(scene);
   const relayBeacon = scene.userData.relayBeacon as THREE.Mesh;
-
-  // Directional callouts are mounted on the perimeter, not floating in the combat lanes.
-  addSign(scene, 'A  /  SERVICE BAY', -12, 3.9, -24.35, 0, '#d69a4e');
-  addSign(scene, 'B  /  COOLING', 12, 3.9, 24.35, Math.PI, '#4d9994');
-  addSign(scene, 'DUSTLINE 09', -24.35, 3.9, 0, Math.PI / 2, '#d69a4e');
-  addSign(scene, 'NEXORA FACILITY', 24.35, 3.9, 0, -Math.PI / 2, '#4d9994');
-
-  // Industrial service lamps, mostly emissive geometry so LOW/POTATO remain affordable.
-  for (const x of [-21, -7, 7, 21]) {
-    addLamp(scene, x, -23.9, 0xd69a4e);
-    addLamp(scene, x, 23.9, 0x4d9994);
-  }
-  for (const z of [-11, 11]) {
-    addCylinder(scene, material.shadow, -23.9, 0.56, z, 0.2, 0.25, 1.12, 8);
-    addCylinder(scene, material.shadow, 23.9, 0.56, z, 0.2, 0.25, 1.12, 8);
-  }
-
-  // Restrained colored lighting gives the spaces depth without the old neon-grid look.
-  const amberLight = new THREE.PointLight(0xd69a4e, 18, 22, 2);
-  amberLight.position.set(-14, 5.2, -14);
-  scene.add(amberLight);
-  const tealLight = new THREE.PointLight(0x4d9994, 16, 22, 2);
-  tealLight.position.set(14, 5.2, 14);
-  scene.add(tealLight);
-
   scene.userData.update = (deltaSeconds: number, elapsedSeconds: number, relayProgress = 0): void => {
     const progress = Math.max(-1, Math.min(1, relayProgress));
     relayBeacon.rotation.y += deltaSeconds * 1.35;

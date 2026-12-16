@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { paint } from './surfaces.js';
 import { getWeaponDefinition, WEAPON_ORDER, type WeaponId } from '../../../../packages/shared/src/weapons.js';
 
 export interface WeaponView {
@@ -9,11 +11,11 @@ export interface WeaponView {
 }
 
 const materials = {
-  shell: new THREE.MeshStandardMaterial({ color: 0x202a30, roughness: 0.42, metalness: 0.72 }),
-  ceramic: new THREE.MeshStandardMaterial({ color: 0x9aa7a5, roughness: 0.58, metalness: 0.42 }),
-  dark: new THREE.MeshStandardMaterial({ color: 0x10191f, roughness: 0.6, metalness: 0.55 }),
+  shell: new THREE.MeshStandardMaterial({ color: 0x48535a, roughness: 0.52, metalness: 0.12 }),
+  ceramic: new THREE.MeshStandardMaterial({ color: 0xb39773, roughness: 0.59, metalness: 0.14 }),
+  dark: new THREE.MeshStandardMaterial({ color: 0x2a3337, roughness: 0.6, metalness: 0.08 }),
   pale: new THREE.MeshStandardMaterial({ color: 0xc7d0c7, roughness: 0.48, metalness: 0.24 }),
-  cyan: new THREE.MeshStandardMaterial({ color: 0x58d8e6, emissive: 0x1c8290, emissiveIntensity: 1.3, roughness: 0.24, metalness: 0.28 }),
+  cyan: new THREE.MeshStandardMaterial({ color: 0x67c9cd, emissive: 0x196873, emissiveIntensity: 0.72, roughness: 0.24, metalness: 0.28 }),
   amber: new THREE.MeshStandardMaterial({ color: 0xffb46c, emissive: 0x9d4b18, emissiveIntensity: 1.0, roughness: 0.26, metalness: 0.24 }),
   green: new THREE.MeshStandardMaterial({ color: 0x8de3b4, emissive: 0x2a8057, emissiveIntensity: 1.1, roughness: 0.25, metalness: 0.3 }),
   blue: new THREE.MeshStandardMaterial({ color: 0x9bbcff, emissive: 0x3b5fba, emissiveIntensity: 1.25, roughness: 0.2, metalness: 0.3 }),
@@ -41,7 +43,7 @@ function addBox(
   material: THREE.Material,
   rotationZ = 0,
 ): THREE.Mesh {
-  const mesh = new THREE.Mesh(new THREE.BoxGeometry(width, height, depth), material);
+  const mesh = new THREE.Mesh(new RoundedBoxGeometry(width, height, depth, 2, Math.min(0.018, height*0.22, width*0.22, depth*0.22)), material);
   mesh.position.set(x, y, z);
   mesh.rotation.z = rotationZ;
   mesh.castShadow = false;
@@ -95,13 +97,37 @@ function createModel(id: WeaponId): { model: THREE.Group; flash: THREE.Group } {
   addBox(model, 0.07, 0.12, 0.16, 0, -0.11, 0.1, accent);
   addBox(model, 0.045, 0.06, 0.28, 0, 0.075, -0.29, accent);
 
+  // Recessed status display and colored charge bars on the fictional NEXORA shell.
+  const badge = paint(128, c => {
+    c.fillStyle = '#20292c';
+    c.fillRect(0,0,128,128);
+    c.fillStyle = '#b3aa93';
+    c.font = 'italic 900 57px Arial';
+    c.textAlign = 'center';
+    c.fillText('N',64,63);
+    c.font = 'bold 15px monospace';
+    c.fillText('NX / 09',64,88);
+    c.fillStyle = '#68d7cb';
+    for (let i=0;i<5;i++) c.fillRect(27+i*16,102,11,5);
+  });
+  const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.117,0.117), new THREE.MeshBasicMaterial({map:badge}));
+  screen.position.set(0,0,0.218);
+  model.add(screen);
+  addBox(model,0.151,0.147,0.025,0,0,0.201,materials.dark);
+  for (const side of [-1,1]) {
+    addBox(model,0.026,0.138,0.31,side*0.099,-0.011,0.022,materials.ceramic);
+    for (let j=0;j<5;j++) addBox(model,0.023,0.077,0.017,side*0.108,0.004,-0.089+j*0.045,materials.dark);
+    addBox(model,0.016,0.012,0.15,side*0.112,-0.047,0.01,accent);
+  }
+
   if (id === 'pulsar') {
     // Balanced carbine silhouette: long clean spine with twin cooling rails and a single focused emitter.
     addBox(model, 0.1, 0.1, 0.42, 0, 0.01, -0.39, materials.shell);
     addBox(model, 0.035, 0.055, 0.48, -0.11, 0.06, -0.28, materials.ceramic);
     addBox(model, 0.035, 0.055, 0.48, 0.11, 0.06, -0.28, materials.ceramic);
     addBox(model, 0.22, 0.035, 0.22, 0, 0.16, -0.06, materials.dark);
-    addBox(model, 0.12, 0.04, 0.13, 0, 0.19, -0.08, accent);
+    addBox(model, 0.148, 0.03, 0.17, 0, 0.182, -0.08, materials.shell);
+    for (let j=0;j<4;j++) addBox(model,0.12,0.012,0.017,0,0.197,-0.14+j*0.035,j === 3 ? accent : materials.ceramic);
     addEmitter(model, 0, 0.015, -0.66, accent, 0.085);
   } else if (id === 'shard') {
     // Three separated prism apertures create a wide triangular silhouette.
@@ -156,6 +182,7 @@ function createModel(id: WeaponId): { model: THREE.Group; flash: THREE.Group } {
 export function createWeaponView(camera: THREE.PerspectiveCamera): WeaponView {
   const root = new THREE.Group();
   root.position.set(0.34, -0.28, -0.58);
+  root.scale.setScalar(0.8);
   camera.add(root);
 
   const models = new Map<WeaponId, { model: THREE.Group; flash: THREE.Group }>();
@@ -206,8 +233,8 @@ export function createWeaponView(camera: THREE.PerspectiveCamera): WeaponView {
         ? 1 - reloadRemaining / reloadDuration
         : 0;
       const reloadTilt = Math.sin(reloadProgress * Math.PI) * (reloadRemaining > 0 ? 0.42 : 0);
-      root.position.set(0.34, -0.28 - Math.sin(reloadProgress * Math.PI) * 0.13, -0.58 + recoil * 0.11);
-      root.rotation.set(-recoil * 0.075 + reloadTilt, 0, -reloadTilt * 0.42);
+      root.position.set(0.31, -0.306 - Math.sin(reloadProgress * Math.PI) * 0.13, -0.548 + recoil * 0.072);
+      root.rotation.set(0.065 - recoil * 0.075 + reloadTilt, 0.218, -0.075 - reloadTilt * 0.42);
       if (reloadRemaining === 0) reloadDuration = 0;
 
       const active = models.get(activeWeapon);

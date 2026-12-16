@@ -2,9 +2,9 @@
 setlocal
 cd /d "%~dp0"
 echo ========================================
-echo       NEXORA 0.10.0 - INSTALL / TEST
+echo       NEXORA 0.11.0 - INSTALL / TEST
 echo ========================================
-call npm install
+call npm ci --no-audit
 if errorlevel 1 goto failed
 call npm run check
 if errorlevel 1 goto failed

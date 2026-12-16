@@ -1,6 +1,7 @@
-import { Room, type Client } from 'colyseus';
+import { Room, type Client } from '@colyseus/core';
 import {
   ARENA,
+  newBotMemory, thinkBot, type BotMemory, type Contact,
   SOLID_BLOCKS,
   MATCH_RULES,
   ECONOMY_RULES,
@@ -41,6 +42,7 @@ interface RoomCreateOptions {
   visibility?: unknown;
   gameMode?: unknown;
   mapId?: unknown;
+  fillTo?: unknown;
 }
 interface WeaponAmmo { magazine: number; reserve: number; }
 interface PlayerRuntime {
@@ -83,6 +85,59 @@ export class ArenaRoom extends Room<{ state: ArenaStateType }> {
   private roomMapId = 'dustline-09';
   private roomGameMode = 'relay-clash';
   private roomPrivate = false;
+  private fillTo = 0;
+  private readonly bots = new Map<string, { memory: BotMemory; seed: number; nextAction: number }>();
+
+  // Called once by the server bootstrap. Network room options cannot make rooms persistent.
+  async pinPublicRoom(): Promise<void> {
+    this.autoDispose = false;
+    this.fillRoster();
+    await this.updateRoomListing();
+  }
+
+  private removeParticipant(id: string): void {
+    this.state.players.delete(id);
+    this.runtime.delete(id);
+    this.lastInputAt.delete(id);
+    this.bots.delete(id);
+  }
+
+  private fillRoster(): void {
+    const humans = this.state.players.size - this.bots.size;
+    const seats = humans ? this.fillTo : (this.autoDispose ? 0 : 1);
+    if (!humans) for (const id of this.bots.keys()) this.removeParticipant(id);
+    while (this.state.players.size < seats) {
+      let seed = 0;
+      while (this.bots.has('bot:' + seed)) seed++;
+      const id = 'bot:' + seed;
+      const name = ['ATLAS', 'MICA', 'KAYA'][seed];
+      this.addParticipant(id, '[BOT] ' + name);
+      this.bots.set(id, { memory: newBotMemory(seed), seed, nextAction: 0 });
+    }
+  }
+
+  private simulateBots(now: number): void {
+    if (!this.bots.size) return;
+    const contacts: Contact[] = [];
+    for (const [id, p] of this.state.players) {
+      if (!p.isRespawning && p.health > 0) contacts.push({ id, x: p.x, y: p.y, z: p.z, team: p.team });
+    }
+    for (const [id, bot] of this.bots) {
+      const self = contacts.find(p => p.id === id);
+      const runtime = this.runtime.get(id);
+      const player = this.state.players.get(id);
+      if (!self || !runtime || !player || player.isRespawning) continue;
+      const decision = thinkBot(self, contacts, bot.memory, now, bot.seed * 2.17 + 1, 8 + bot.seed, 2, true);
+      runtime.input = decision.input;
+      player.yaw = runtime.input.yaw;
+      player.pitch = runtime.input.pitch;
+      if (player.ammoInMagazine === 0 || (!decision.target && player.ammoInMagazine < 8)) this.startReload(id);
+      if (decision.target && now >= bot.nextAction && !player.isReloading) {
+        this.handleFire(id);
+        bot.nextAction = now + (player.ammoInMagazine % 3 === 0 ? 540 : 190);
+      }
+    }
+  }
 
   private roomListingMetadata(): Record<string, string | number | boolean> {
     return {
@@ -91,7 +146,8 @@ export class ArenaRoom extends Room<{ state: ArenaStateType }> {
       mapName: 'DUSTLINE-09',
       gameMode: this.roomGameMode,
       gameModeLabel: 'RELAY CLASH',
-      playerCount: this.clients.length,
+      playerCount: this.state.players.size - this.bots.size,
+      botCount: this.bots.size,
       maxPlayers: this.maxClients,
       phase: this.state.phase,
       visibility: this.roomPrivate ? 'PRIVATE' : 'PUBLIC',
@@ -117,6 +173,8 @@ export class ArenaRoom extends Room<{ state: ArenaStateType }> {
     this.roomMapId = 'dustline-09';
     this.roomGameMode = 'relay-clash';
     this.roomPrivate = options.visibility === 'private';
+    const requestedFill = options.fillTo ?? (this.roomPrivate ? 0 : 2);
+    this.fillTo = requestedFill === 2 || requestedFill === 4 ? Math.min(this.maxClients, requestedFill) : 0;
     this.state.phase = 'waiting';
     await this.setMatchmaking({
       maxClients: this.maxClients,
@@ -171,16 +229,42 @@ export class ArenaRoom extends Room<{ state: ArenaStateType }> {
   }
 
   async onJoin(client: Client, options: JoinOptions = {}): Promise<void> {
-    const emberCount = this.countTeam('EMBER');
-    const tideCount = this.countTeam('TIDE');
-    const team = chooseBalancedTeam(emberCount, tideCount);
     const safeName = typeof options.name === 'string'
       ? options.name.trim().replace(/[<>\u0000-\u001f]/g, '').slice(0, 16)
       : '';
+    // A human takes a bot's seat. Preserve its live position/health and ammo
+    // so joining cannot revive an eliminated slot or end a round early.
+    const botId = this.bots.keys().next().value;
+    const old = botId ? this.state.players.get(botId) : undefined;
+    const oldRuntime = botId ? this.runtime.get(botId) : undefined;
+    if (botId) this.removeParticipant(botId);
+    const player = this.addParticipant(client.sessionId, safeName);
+    if (old && oldRuntime && (this.state.phase === 'live' || this.state.phase === 'warmup')) {
+      player.team = old.team;
+      player.accent = old.accent;
+      player.x = old.x; player.y = old.y; player.z = old.z;
+      player.yaw = old.yaw; player.pitch = old.pitch;
+      player.health = old.health;
+      player.isRespawning = old.isRespawning;
+      player.isReloading = old.isReloading;
+      oldRuntime.input = normalizeInput({ yaw: old.yaw, pitch: old.pitch });
+      this.runtime.set(client.sessionId, oldRuntime);
+      this.syncWeaponAmmo(player, oldRuntime);
+    }
+    this.fillRoster();
+    this.broadcast('system', { kind: 'join', name: player.name, team: player.team });
+    if (this.state.phase === 'waiting' && this.state.players.size >= 2) this.beginWarmup(Date.now());
+    await this.updateRoomListing();
+  }
+
+  private addParticipant(id: string, safeName: string): InstanceType<typeof PlayerState> {
+    const emberCount = this.countTeam('EMBER');
+    const tideCount = this.countTeam('TIDE');
+    const team = chooseBalancedTeam(emberCount, tideCount);
     const spawn = this.spawnFor(team, this.countTeam(team));
 
     const player = new PlayerState();
-    player.name = safeName || `Pilot-${client.sessionId.slice(0, 4)}`;
+    player.name = safeName || `Pilot-${id.slice(0, 4)}`;
     player.team = team;
     player.credits = ECONOMY_RULES.startingCredits;
     player.hasPurchased = false;
@@ -211,20 +295,17 @@ export class ArenaRoom extends Room<{ state: ArenaStateType }> {
       dashUntil: 0,
     };
 
-    this.state.players.set(client.sessionId, player);
-    this.runtime.set(client.sessionId, runtime);
-    this.lastInputAt.set(client.sessionId, 0);
-    this.broadcast('system', { kind: 'join', name: player.name, team });
-    if (this.state.phase === 'waiting' && this.state.players.size >= 2) this.beginWarmup(Date.now());
-    await this.updateRoomListing();
+    this.state.players.set(id, player);
+    this.runtime.set(id, runtime);
+    this.lastInputAt.set(id, 0);
+    return player;
   }
 
   async onLeave(client: Client): Promise<void> {
     const player = this.state.players.get(client.sessionId);
     if (player) this.broadcast('system', { kind: 'leave', name: player.name, team: player.team });
-    this.state.players.delete(client.sessionId);
-    this.runtime.delete(client.sessionId);
-    this.lastInputAt.delete(client.sessionId);
+    this.removeParticipant(client.sessionId);
+    this.fillRoster();
 
     if (this.state.players.size < 2) {
       this.state.phase = 'waiting';
@@ -311,6 +392,20 @@ export class ArenaRoom extends Room<{ state: ArenaStateType }> {
       this.state.remainingMs = 0;
       return;
     }
+    for (const bot of this.bots.values()) {
+      bot.memory = newBotMemory(bot.seed + this.state.roundNumber);
+      bot.nextAction = 0;
+    }
+    // Rebalance only at a round boundary after uneven departures.
+    for (const team of ['EMBER', 'TIDE'] as const) {
+      const other = team === 'EMBER' ? 'TIDE' : 'EMBER';
+      while (this.countTeam(team) > this.countTeam(other) + 1) {
+        const members = [...this.state.players.entries()].filter(([, p]) => p.team === team);
+        const [, moved] = members.find(([id]) => this.bots.has(id)) ?? members[members.length - 1];
+        moved.team = other;
+        moved.accent = TEAM_ACCENTS[other];
+      }
+    }
     this.state.roundNumber += 1;
     this.state.phase = 'warmup';
     this.state.remainingMs = MATCH_RULES.warmupMs;
@@ -381,6 +476,7 @@ export class ArenaRoom extends Room<{ state: ArenaStateType }> {
     runtime.inventory.set(raw, { magazine: weapon.magazineSize, reserve: weapon.reserveCapacity });
     runtime.boughtThisRound = true;
     player.hasPurchased = true;
+    player.specialistWeaponId = raw;
     player.weaponId = raw;
     player.isReloading = false;
     runtime.reloadFinishAt = 0;
@@ -593,6 +689,7 @@ export class ArenaRoom extends Room<{ state: ArenaStateType }> {
       player.pitch = runtime.input.pitch;
     }
 
+    this.simulateBots(now);
     const alive = this.getAliveCounts();
     const eliminationWinner = resolveEliminationRound(alive.ember, alive.tide);
     if (eliminationWinner) {
