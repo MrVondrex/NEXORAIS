@@ -1,42 +1,57 @@
-# NEXORA 0.11.0 · Dustline
+# NEXORA 0.12.0 · Dustline
+
+## Telefon ve tablet
+
+**Bot Maçı** çevrimdışı çalışır. **Hızlı Oyna** çevrimiçi eşleştirmeyi başlatır. **Sunucular** bölümünden arkadaşlarının odasına katılabilirsin.
+
+Maça girdiğinde oyun tam ekran ve yatay yön ister. Tarayıcı izin vermezse dikey ekrandaki oyun alanı sağa döner. Telefonu sola çevirerek oynayabilirsin. Tarayıcı ve işletim sistemi çubukları bazı cihazlarda görünür kalabilir.
+
+| Dokunma | İşlev |
+|---|---|
+| Solda sürükle | Hareket et |
+| Solda iki kez dokun | Atıl |
+| Sağda sürükle | Etrafına bak |
+| Sağa dokun veya basılı tut | Tek atış veya otomatik silahlarda seri atış |
+| Sağ alttan sürükle | Ateş ederken bakışını değiştir |
+| Sağda hızla yukarı kaydır veya bakarken ikinci parmağınla dokun | Zıpla |
+| Sol üst | Maç menüsü, can, süre veya oda daveti |
+| Sağ üst | Çevrimiçi turun ilk 10 saniyesinde market, diğer zamanlarda silah değiştir |
+| Sağ üst köşenin hemen solu | Specter ile yakınlaştır |
+| Alt orta ve hemen sağı | Silah değiştir ve enerji doldur |
+
+Mobilde göstergeler başlangıçta gizlidir. Sol üstten **Göstergeleri aç** seçeneğini kullanabilirsin. Seçim bu cihazda saklanır. Bot maçı menüde duraklar. Çevrimiçi maç devam eder.
+
+## Bilgisayar ve düşük donanım
+
+- WASD hareket, fare bakış, Boşluk zıplama, Shift atılma, R dolum, B market, Tab skor, H sade ekran, Esc menü.
+- **Ayarlar → Grafik kalitesi** bölümünde Otomatik düşük kare hızında çözünürlüğü azaltır. Çok Düşük modu gölgeleri kapatır ve görüntüyü yaklaşık 245 bin pikselle sınırlar.
+- **Uyumluluk · Canvas** modu WebGL 2 gerektirmez. Basit çizim kullanır, 640 × 384 sınırında ve yaklaşık 30 kare/sn hedefiyle çalışır. WebGL 2 açılmazsa otomatik seçilir. Menüye ulaşamıyorsan oyun adresinin sonuna `?lite=1` ekle. Güncel bir tarayıcı gerekir.
+- Yedi enerji silahına 1–7 tuşlarıyla erişebilirsin. Yankı (6) çift dalga, Kutup (7) kristal ışık atımı kullanır. Bot maçında hepsi açıktır. Çevrimiçi turda Pulsar ve satın aldığın bir özel silah kullanılabilir.
+- Her eleme en fazla 12 can ve kullanılan silahın şarjör kapasitesinin dörtte biri kadar yedek enerji verir. Kesirli miktar yukarı yuvarlanır. Can 100 ve yedek enerji kendi kapasitesi ile sınırlıdır.
 
 ## Mevcut yayını güncelleme
 
-Bu paket [MrVondrex/NEXORAIS](https://github.com/MrVondrex/NEXORAIS) deposunun `6415498` sürümüne ve `nexora-web` yapılandırmasına göre hazırlandı. Mevcut Web Service adresi [nexora-server-3oaz.onrender.com](https://nexora-server-3oaz.onrender.com/healthz).
-
-Cloudflare panelinde 16 Aralık 2026 tarihinde görünen `nexorav1` uygulaması `MrVondrex/NEXORAv1` deposuna bağlı. Bu paketin hedefi ise `MrVondrex/NEXORAIS`. Oyun sitesini dağıtmadan önce hedef depo ve uygulama adını kontrol et.
-
-1. GitHub’da yeni bir değişiklik varsa önce karşılaştır. ZIP’i çıkar. Depo köküne çıkarılan klasörün **içeriğini** yükle. GitHub’da `package.json`, `package-lock.json`, `wrangler.jsonc`, `deployment`, `apps` ve `packages` aynı seviyede görünmeli. ZIP dosyasını veya üst klasörü yükleme.
-2. Render ve Cloudflare’ın izlediği dala değişiklikleri kaydet. Otomatik yayın kapalıysa iki panelde de güncel commit’i dağıt. Sunucu yeniden başlarken mevcut maçlar ve oda kodları sıfırlanır.
-3. Render için aşağıdaki ayarları kullan. Cloudflare Workers için proje kökünde derleme komutu `npm ci --include=dev --no-audit && npm run build:client`, dağıtım komutu `npx wrangler deploy`. Worker adı `nexora-web`. Derlenmiş çıktıyı tek başına statik siteye yüklemek zamanlanmış görevi kurmaz.
-4. [Sunucu durumunda](https://nexora-server-3oaz.onrender.com/healthz) `version` değeri `0.11.0` olmalı. Oyunda Servers ekranında botlu genel odayı doğrula. Sağlık kontrolleri için ayrı `nexora-health-3oaz` Worker’ının Observability sekmesini kontrol et.
+[MrVondrex/NEXORAIS](https://github.com/MrVondrex/NEXORAIS) için paketin içeriğini depo köküne yerleştir. İstemci ve sunucu aynı sürümde olmalı. Sunucu yeniden başladığında maçlar ve oda kodları sıfırlanır. [Sunucu durumunda](https://nexora-server-3oaz.onrender.com/healthz) sürümün 0.12.0 olduğunu doğrula.
 
 ## Windows’ta ilk maç
 
 1. ZIP’i yeni bir klasöre çıkar. Node.js 22.16 veya uyumlu daha yeni bir LTS sürümü ve npm 10+ kurulu olmalı.
 2. `START_NEXORA.bat` dosyasını çift tıkla. İlk kurulum internet bağlantısı ister. Açılan sunucu penceresini maç boyunca açık bırak.
-3. Tarayıcıda [localhost:5173](http://localhost:5173) adresini aç. Bir oyuncu adı gir. **Quick Play** ile ATLAS’a karşı başlayabilir veya **Bot Skirmish** ile altı botun katıldığı serbest maça girebilirsin.
-4. Düşük kare hızında Settings → Graphics Profile → Low veya Potato seç. WebGL 2 gereklidir.
+3. Tarayıcıda [localhost:5173](http://localhost:5173) adresini aç. Bir oyuncu adı gir. **Hızlı Oyna** ile ATLAS’a karşı başlayabilir veya **Bot Maçı** ile altı botun katıldığı serbest maça girebilirsin.
+4. Düşük kare hızında Ayarlar → Grafik kalitesi → Uyumluluk seç.
 
 Terminalden başlatmak için proje kökünde önce `npm ci`, ardından `npm run dev` çalıştır.
 
-## Ne değişti?
+## Çevrimiçi bot ayarları
 
-- Dustline-09 artık taş döşeli bir avlu. Ahşap kasalar, kemerli kapılar, renkli kepenkler, yön işaretleri ve çatı silüetleri eklendi. A ve B iki koridoru gösteriyor. Tek ele geçirme noktası yine merkezdeki Relay.
-- Mini harita, yeşil dinamik nişangâh, daha okunaklı can ve enerji göstergeleri, yeni yüzeyler ve karakterlerin adım animasyonu eklendi. Dar ekranlarda mini harita gizlenir.
-- Haritanın oynanabilir ölçüleri, siper çarpışmaları, hareket, dash, zıplama, hasar değerleri, satın alma ekonomisi ve beş tur kazanma kuralı korundu. Satın alınan özel ekipmana geri dönmeyi engelleyen durum eşitleme hatası düzeltildi.
-- Çevrimdışı modda botlar birbirini görebilir, hedef değiştirebilir, kısa süre son gördükleri konuma gidebilir ve birbirini eleyebilir. TAB ile skorları görürsün. Diğer botların elemeleri senin skoruna ya da XP’ne yazılmaz.
-
-## Online bot ayarları
-
-**Servers → Create Server → Bot Slots** menüsünü kullan. 2v2 için kapasiteyi en az 4 seç.
+**Sunucular → Oda Kur → Botlar** menüsünü kullan. 2v2 için kapasiteyi en az 4 seç.
 
 | Seçim | Davranış |
 |---|---|
-| Auto | Herkese açık odada tek insan varsa rakip bot gelir. Özel odada yalnız insanlar oynar. |
-| Humans only | Odaya bot eklenmez. |
-| Fill to 2 | Tek kişi için bir rakip eklenir. |
-| Fill to 4 | Bir insanla üç bot, iki insanla iki bot oynar. Dört insan geldiğinde bot kalmaz. |
+| Otomatik | Herkese açık odada tek insan varsa rakip bot gelir. Özel odada yalnız insanlar oynar. |
+| Bot yok | Odaya bot eklenmez. |
+| 2 kişiye tamamla | Tek kişi için bir rakip eklenir. |
+| 4 kişiye tamamla | Bir insanla üç bot, iki insanla iki bot oynar. Dört insan geldiğinde bot kalmaz. |
 
 Sunucu açıldığında bir genel oda ve bir ATLAS botu hazır olur. Oda boşken tur ilerlemez. İlk katılımcıyla satın alma aşaması başlar. Oyuncular geldikçe botların yerini alır. Devam eden turda gelen oyuncu devraldığı botun konumu, canı ve mevcut cephanesiyle başlar. Elenmiş bir kontenjan sonraki turu bekler. Yeni botlar da canlı turun ortasında yeniden doğmaz. Botlar sunucu listesinde insanlardan ayrı sayılır.
 

@@ -1,3 +1,4 @@
+import {finger,touchMode} from './mobile.js';
 import type { PlayerInput } from '../../../../packages/shared/src/movement.js';
 
 const LOOK_SENSITIVITY = 0.0024;
@@ -5,6 +6,12 @@ const clamp = (value: number, min: number, max: number): number => Math.max(min,
 
 export class InputController {
   yaw = 0;
+  onAction: (action:'fire'|'release'|'menu'|'next'|'buy'|'reload'|'focus')=>void=()=>{};
+  private shotId:number|null=null;
+  private tapOrigin={x:0,y:0,time:0};
+  private lastLeftTap=-1000;
+  private holdTimer=0;
+  private moved=false;
   pitch = 0;
 
   private readonly keys = new Set<string>();
@@ -44,9 +51,9 @@ export class InputController {
   }
 
   requestMouseCapture(): void {
-    if (navigator.maxTouchPoints > 0) return;
+    if (touchMode || !this.canvas.requestPointerLock) return;
     this.firstCapturedMove = true;
-    void this.canvas.requestPointerLock();
+    void this.canvas.requestPointerLock()?.catch(()=>{});
   }
 
   setSensitivity(value: number): void {
@@ -91,6 +98,7 @@ export class InputController {
   }
 
   private readonly onKeyDown = (event: KeyboardEvent): void => {
+    if ((event.target as HTMLElement)?.closest('input,textarea,select') || !document.querySelector('#ui-root.session-active')) return;
     if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.code)) event.preventDefault();
     this.keys.add(event.code);
     if (event.code === 'Space' && !event.repeat) this.pendingJump = true;
@@ -112,16 +120,42 @@ export class InputController {
   };
 
   private readonly onCanvasPointerDown = (event: PointerEvent): void => {
-    if (event.pointerType !== 'touch' || event.clientX < window.innerWidth * 0.36) return;
-    this.lookPointerId = event.pointerId;
-    this.previousLook = { x: event.clientX, y: event.clientY };
+    if (event.pointerType !== 'touch') return;
+    event.preventDefault();
+    const p=finger(event);
+    this.canvas.setPointerCapture(event.pointerId);
+    if (p.fy<.19 && p.fx<.15) {this.onAction('menu');return}
+    if (p.fy<.19 && p.fx>.85) {this.onAction('buy');return}
+    if (p.fx<.43) {
+      if(this.movePointerId!==null){this.pendingJump=true;return}
+      if(performance.now()-this.lastLeftTap<270)this.pendingDash=true;
+      this.lastLeftTap=performance.now();
+      this.movePointerId=event.pointerId;
+      this.moveOrigin=p;
+      this.updateStick(p.x,p.y);
+      return;
+    }
+    if(p.fy>.81&&p.fx<.56){this.onAction('next');return}
+    if(p.fy>.81&&p.fx<.69){this.onAction('reload');return}
+    if(p.fy<.19&&p.fx>.69){this.onAction('focus');return}
+    if(this.lookPointerId!==null){this.pendingJump=true;return}
+    this.lookPointerId=event.pointerId;
+    this.previousLook=p;
+    this.tapOrigin={x:p.x,y:p.y,time:performance.now()};this.moved=false;
+    const shoot=()=>{
+      this.shotId=event.pointerId;
+      this.onAction('fire');
+    };
+    if(p.fx>.79&&p.fy>.6)shoot();
+    else this.holdTimer=window.setTimeout(()=>{if(!this.moved&&this.lookPointerId===event.pointerId)shoot()},185);
   };
 
   private readonly onStickPointerDown = (event: PointerEvent): void => {
     event.preventDefault();
     this.movePointerId = event.pointerId;
-    this.moveOrigin = { x: event.clientX, y: event.clientY };
-    this.updateStick(event.clientX, event.clientY);
+    const p=finger(event);
+    this.moveOrigin = p;
+    this.updateStick(p.x,p.y);
     (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
   };
 
@@ -136,12 +170,15 @@ export class InputController {
   };
 
   private readonly onPointerMove = (event: PointerEvent): void => {
-    if (event.pointerId === this.movePointerId) {
-      this.updateStick(event.clientX, event.clientY);
-    }
-    if (event.pointerId === this.lookPointerId) {
-      this.applyLookDelta(event.clientX - this.previousLook.x, event.clientY - this.previousLook.y);
-      this.previousLook = { x: event.clientX, y: event.clientY };
+    if(event.pointerId!==this.movePointerId&&event.pointerId!==this.lookPointerId)return;
+    const p=finger(event);
+    if (event.pointerId===this.movePointerId) this.updateStick(p.x,p.y);
+    if (event.pointerId===this.lookPointerId) {
+      const len=Math.hypot(p.x-this.tapOrigin.x,p.y-this.tapOrigin.y);
+      if(len>7)this.moved=true;
+      const speed=Math.max(1.4,Math.min(3,1050/Math.min(innerWidth,innerHeight)));
+      this.applyLookDelta((p.x-this.previousLook.x)*speed,(p.y-this.previousLook.y)*speed*.78);
+      this.previousLook=p;
     }
   };
 
@@ -151,10 +188,17 @@ export class InputController {
       this.mobileMove = { x: 0, y: 0 };
       this.renderStickPosition(0, 0);
     }
-    if (event.pointerId === this.lookPointerId) this.lookPointerId = null;
+    if (event.pointerId === this.lookPointerId) {
+      clearTimeout(this.holdTimer);
+      if(event.type==='pointerup'&&this.shotId===null&&!this.moved&&performance.now()-this.tapOrigin.time<250) this.onAction('fire');
+      else if(event.type==='pointerup'&&this.shotId===null&&this.tapOrigin.y-this.previousLook.y>56&&performance.now()-this.tapOrigin.time<220)this.pendingJump=true;
+      this.onAction('release');this.shotId=null;
+      this.lookPointerId=null;
+    }
   };
 
-  private readonly clearInput = (): void => {
+  readonly clearInput = (): void => {
+    clearTimeout(this.holdTimer);this.shotId=null;this.onAction('release');
     this.keys.clear();
     this.pendingJump = false;
     this.pendingDash = false;
@@ -172,9 +216,9 @@ export class InputController {
   private updateStick(clientX: number, clientY: number): void {
     const dx = clientX - this.moveOrigin.x;
     const dy = clientY - this.moveOrigin.y;
-    const radius = 42;
+    const radius = clamp(Math.min(innerWidth,innerHeight)*.13,36,74);
     const length = Math.hypot(dx, dy);
-    const scale = length > radius ? radius / length : 1;
+    const scale = length < 4 ? 0 : length > radius ? radius / length : 1;
     const x = (dx * scale) / radius;
     const y = (-dy * scale) / radius;
     this.mobileMove = { x, y };

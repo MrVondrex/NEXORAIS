@@ -15,7 +15,7 @@ const health = createEndpoint('/healthz', {
 }, async () => ({
   status: 'ok',
   service: 'nexora-game-server',
-  version: '0.11.0',
+  version: '0.12.0',
   uptimeSeconds: Math.floor((Date.now() - startedAt) / 1000),
 }));
 

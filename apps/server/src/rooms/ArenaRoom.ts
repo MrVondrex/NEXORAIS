@@ -1,3 +1,4 @@
+import { eliminationBonus } from '../../../../packages/shared/src/weapons.js';
 import { Room, type Client } from '@colyseus/core';
 import {
   ARENA,
@@ -145,7 +146,7 @@ export class ArenaRoom extends Room<{ state: ArenaStateType }> {
       mapId: this.roomMapId,
       mapName: 'DUSTLINE-09',
       gameMode: this.roomGameMode,
-      gameModeLabel: 'RELAY CLASH',
+      gameModeLabel: 'MERKEZ SAVAŞI',
       playerCount: this.state.players.size - this.bots.size,
       botCount: this.bots.size,
       maxPlayers: this.maxClients,
@@ -457,15 +458,15 @@ export class ArenaRoom extends Room<{ state: ArenaStateType }> {
     const runtime = this.runtime.get(client.sessionId);
     if (!player || !runtime) return;
     if (this.state.phase !== 'warmup') {
-      client.send('economy', { kind: 'purchase-denied', reason: 'BUY PHASE HAS CLOSED' });
+      client.send('economy', { kind: 'purchase-denied', reason: 'ALIŞVERİŞ BİTTİ' });
       return;
     }
     if (!isWeaponId(raw) || raw === 'pulsar') {
-      client.send('economy', { kind: 'purchase-denied', reason: 'SELECT A SUPPLY WEAPON' });
+      client.send('economy', { kind: 'purchase-denied', reason: 'MARKETTEN SİLAH SEÇ' });
       return;
     }
     if (!canAffordWeapon(player.credits, raw, runtime.boughtThisRound)) {
-      client.send('economy', { kind: 'purchase-denied', reason: runtime.boughtThisRound ? 'ONE PURCHASE PER ROUND' : 'NOT ENOUGH CREDITS' });
+      client.send('economy', { kind: 'purchase-denied', reason: runtime.boughtThisRound ? 'TUR BAŞINA BİR SİLAH' : 'YETERSİZ KREDİ' });
       return;
     }
 
@@ -576,6 +577,9 @@ export class ArenaRoom extends Room<{ state: ArenaStateType }> {
         if (targetRuntime) targetRuntime.reloadFinishAt = 0;
         player.score += 100;
         player.kills += 1;
+        const bonus = eliminationBonus(weapon.id, player.health, ammo.reserve);
+        player.health = bonus.health;
+        ammo.reserve = player.reserveAmmo = bonus.reserve;
         player.credits = addCredits(player.credits, ECONOMY_RULES.eliminationReward);
         this.broadcast('economy', { kind: 'elimination-reward', playerId: sessionId, amount: ECONOMY_RULES.eliminationReward, credits: player.credits });
         this.broadcast('combat', {
@@ -693,23 +697,23 @@ export class ArenaRoom extends Room<{ state: ArenaStateType }> {
     const alive = this.getAliveCounts();
     const eliminationWinner = resolveEliminationRound(alive.ember, alive.tide);
     if (eliminationWinner) {
-      this.finishRound(eliminationWinner, 'TEAM ELIMINATION', now);
+      this.finishRound(eliminationWinner, 'TAKIM ELENDİ', now);
       return;
     }
 
     const presence = this.getRelayPresence();
     this.state.relayProgress = advanceRelayProgress(this.state.relayProgress, presence.ember, presence.tide, deltaSeconds * 1000);
     if (this.state.relayProgress >= 1) {
-      this.finishRound('EMBER', 'RELAY SECURED', now);
+      this.finishRound('EMBER', 'MERKEZ ELE GEÇİRİLDİ', now);
       return;
     }
     if (this.state.relayProgress <= -1) {
-      this.finishRound('TIDE', 'RELAY SECURED', now);
+      this.finishRound('TIDE', 'MERKEZ ELE GEÇİRİLDİ', now);
       return;
     }
     if (now >= this.liveEndsAt) {
       const winner = resolveTimedRound(alive.ember, alive.tide, this.state.relayProgress);
-      this.finishRound(winner, 'TIME LIMIT', now);
+      this.finishRound(winner, 'SÜRE DOLDU', now);
     }
   }
 }

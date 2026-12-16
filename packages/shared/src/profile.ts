@@ -48,9 +48,9 @@ export interface LevelProgress {
 }
 
 const DAILY_MISSIONS = [
-  { id: 'matches', label: 'Complete 1 match', target: 1, rewardXp: 75, bit: 1 },
-  { id: 'score', label: 'Earn 500 score', target: 500, rewardXp: 100, bit: 2 },
-  { id: 'hits', label: 'Land 15 hits', target: 15, rewardXp: 100, bit: 4 },
+  { id: 'matches', label: '1 maç tamamla', target: 1, rewardXp: 75, bit: 1 },
+  { id: 'score', label: '500 puan kazan', target: 500, rewardXp: 100, bit: 2 },
+  { id: 'hits', label: '15 isabet kaydet', target: 15, rewardXp: 100, bit: 4 },
 ] as const;
 
 export function sanitizePilotName(raw: string): string | null {
@@ -139,7 +139,7 @@ export function getLevelProgress(xpValue: number): LevelProgress {
     level += 1;
     nextLevelXp = 300 + (level - 1) * 60;
   }
-  const rank = level >= 25 ? 'ARENA VETERAN' : level >= 10 ? 'FIELD SPECIALIST' : level >= 5 ? 'OPERATIVE' : 'FIELD RECRUIT';
+  const rank = level >= 25 ? 'ARENA USTASI' : level >= 10 ? 'UZMAN' : level >= 5 ? 'OPERATÖR' : 'ACEMİ';
   return { level, currentXp: xp, nextLevelXp, progress: Math.min(1, xp / nextLevelXp), rank };
 }
 

@@ -1,3 +1,5 @@
+import { createLite } from './game/lite.js';
+import { touchMode, enterArena, exitArena, arenaSize, orient, saved, save } from './game/mobile.js';
 import { createRadar } from './game/radar.js';
 import * as THREE from 'three';
 import { stepPlayer, type PlayerMotion } from '../../../packages/shared/src/movement.js';
@@ -14,7 +16,7 @@ import { createWeaponView, getWeaponHudName } from './game/weapon-view.js';
 import { connectArena, connectRoomBrowser, type ArenaJoinRequest, type ArenaSession, type MatchSnapshot, type PlayerSnapshot, type RoomBrowserSession } from './net/session.js';
 import { mountUI } from './ui/ui.js';
 import { completeOnlineMatch, completeSkirmish } from './profile/store.js';
-import { getWeaponDefinition, isWeaponId, WEAPON_ORDER, type WeaponId } from '../../../packages/shared/src/weapons.js';
+import { eliminationBonus, getWeaponDefinition, isWeaponId, WEAPON_ORDER, type WeaponId } from '../../../packages/shared/src/weapons.js';
 import './styles.css';
 
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
@@ -30,33 +32,52 @@ const uiRoot = document.querySelector<HTMLElement>('#ui-root');
 if (!canvas || !uiRoot) throw new Error('NEXORA bootstrap elements are missing.');
 
 const ui = mountUI(uiRoot);
-const webgl2 = canvas.getContext('webgl2', { antialias: true, powerPreference: 'high-performance' });
-
-if (!webgl2) {
-  ui.showFatal('Bu cihazda WebGL 2 etkin değil. Tarayıcı ayarlarında donanım hızlandırmayı açın veya WebGL 2 destekleyen bir tarayıcı kullanın. 2D uyumluluk katmanı henüz eklenmedi.');
-} else {
-  const renderer = new THREE.WebGLRenderer({ canvas, context: webgl2, antialias: true, powerPreference: 'high-performance' });
-  const maxTextureSize = webgl2.getParameter(webgl2.MAX_TEXTURE_SIZE);
-  const applySelectedGraphicsPreset = (): string => applyGraphicsPreset(renderer, ui.qualitySelect.value as GraphicsPreset, maxTextureSize);
+const preset=saved('quality','auto');
+if([...ui.qualitySelect.options].some(o=>o.value===preset))ui.qualitySelect.value=preset;
+const lowMemory=(navigator as Navigator & {deviceMemory?:number}).deviceMemory;
+const limitedDevice=(navigator.hardwareConcurrency||4)<=2 || (lowMemory??4)<=2;
+const liteRequested=(preset==='auto'&&limitedDevice)||preset==='lite'||new URLSearchParams(location.search).get('lite')==='1';
+const aa=!touchMode && (preset==='ultra'||preset==='high');
+const webgl2 = liteRequested?null:canvas.getContext('webgl2', { antialias: aa, powerPreference: 'default', failIfMajorPerformanceCaveat:preset==='auto' });
+document.body.classList.toggle('touch-game',touchMode);
+{
+  const renderer = webgl2 ? new THREE.WebGLRenderer({ canvas, context: webgl2, antialias: aa }) : null;
+  const lite=renderer?null:createLite(canvas);
+  if(lite){
+    ui.qualitySelect.value='lite';
+    document.body.classList.add('lite');
+    const badge=document.getElementById('engine-label');
+    if(badge)badge.textContent='CANVAS · HAFİF';
+  }
+  let reduction=1,slowFrames=0;
+  const maxTextureSize=webgl2?.getParameter(webgl2.MAX_TEXTURE_SIZE)??0;
+  const applySelectedGraphicsPreset=()=>{
+    const {width,height}=arenaSize();
+    if(!renderer){lite?.resize(width,height);return 'UYUMLULUK'}
+    const label=applyGraphicsPreset(renderer,ui.qualitySelect.value as GraphicsPreset,maxTextureSize,width,height,reduction);
+    if(reduction<1)renderer.shadowMap.enabled=false;
+    return label;
+  };
   applySelectedGraphicsPreset();
-  renderer.outputColorSpace = THREE.SRGBColorSpace;
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.08;
-
-  const scene = createArenaScene();
+  if(renderer){
+    renderer.outputColorSpace=THREE.SRGBColorSpace;
+    renderer.toneMapping=THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure=1.08;
+  }
+  const scene = renderer?createArenaScene():new THREE.Scene();
   const radar = createRadar();
   const camera = new THREE.PerspectiveCamera(78, window.innerWidth / window.innerHeight, 0.08, 180);
   camera.rotation.order = 'YXZ';
   camera.position.set(0, 1.68, 21);
   scene.add(camera);
 
-  const weaponView = createWeaponView(camera);
-  const combatEffects = new CombatEffects(scene);
+  const weaponView = lite?.view ?? createWeaponView(camera);
+  const combatEffects = renderer ? new CombatEffects(scene) : null;
   const audio = new GameAudio();
   const controls = new InputController(canvas);
   const snapshots = new Map<string, PlayerSnapshot>();
   const avatars = new Map<string, AvatarView>();
-  const trainingTargets = createTrainingTargets(scene);
+  const trainingTargets = createTrainingTargets(scene, !!lite);
   const trainingProjectiles: TrainingProjectile[] = [];
   const trainingRaycaster = new THREE.Raycaster();
   const clock = new THREE.Timer();
@@ -104,7 +125,21 @@ if (!webgl2) {
   let buyMenuActive = false;
   let activeOnlineMatchRecorded = false;
 
-  const isTouchDevice = (): boolean => navigator.maxTouchPoints > 0 || window.matchMedia('(pointer: coarse)').matches;
+  const isTouchDevice = (): boolean => touchMode;
+  let menuPaused=false;
+  let connecting=false;
+  let clean=saved('clean',touchMode?'1':'0')==='1';
+  const cleanBox=document.querySelector<HTMLInputElement>('#clean-mode')!;
+  const cleanSwitch=document.querySelector<HTMLButtonElement>('#clean-switch')!;
+  function setClean(v:boolean){
+    clean=v;cleanBox.checked=v;
+    document.body.classList.toggle('clean-game',v);
+    cleanSwitch.textContent=v?'GÖSTERGELERİ AÇ':'SADE EKRANA GEÇ';
+    save('clean',v?'1':'0');
+  }
+  setClean(clean);
+  cleanBox.addEventListener('change',()=>setClean(cleanBox.checked));
+  cleanSwitch.addEventListener('click',()=>setClean(!clean));
   const reticle = document.querySelector<HTMLElement>('#reticle');
   const scopeOverlay = document.querySelector<HTMLElement>('#scope-overlay');
   const resultMenuButton = document.querySelector<HTMLButtonElement>('#result-menu-button');
@@ -124,7 +159,7 @@ if (!webgl2) {
       isRespawning: false,
     });
     ui.setLeaderboard([
-      { id: 'practice', name: ui.nameInput.value.trim() || 'YOU', score: trainingScore, kills: trainingKills, isLocal: true },
+      { id: 'practice', name: ui.nameInput.value.trim() || 'SEN', score: trainingScore, kills: trainingKills, isLocal: true },
       ...trainingTargets.map(bot => ({ id: bot.name, name: bot.name, kills: bot.kills, score: bot.kills * 100, isLocal: false })),
     ]);
     ui.setTrainingLives(trainingLives);
@@ -173,7 +208,7 @@ if (!webgl2) {
     ui.setChallengeTime(120, 1);
     ui.setTrainingLives(trainingLives);
     ui.setPlayerCount(0);
-    ui.setLeaderboard([{ id: 'practice', name: 'YOU', score: 0, kills: 0, isLocal: true }]);
+    ui.setLeaderboard([{ id: 'practice', name: 'SEN', score: 0, kills: 0, isLocal: true }]);
     updateTrainingHud();
   };
 
@@ -222,6 +257,7 @@ if (!webgl2) {
   };
 
   const setBuyMenu = (visible: boolean): void => {
+    if(visible)controls.clearInput();
     buyMenuActive = visible && sessionStarted && !practiceMode && currentMatchPhase === 'warmup';
     ui.setBuyMenuOpen(buyMenuActive);
     if (buyMenuActive && document.pointerLockElement === canvas) {
@@ -243,7 +279,7 @@ if (!webgl2) {
       trainingReloadFinishAt = performance.now() + weapon.reloadMs;
       weaponView.beginReload(weapon.reloadMs);
       audio.reload();
-      ui.setToast('ENERGY CELL RECHARGING');
+      ui.setToast('ENERJİ DOLUYOR');
       updateTrainingHud();
       return;
     }
@@ -311,6 +347,8 @@ if (!webgl2) {
       const eliminated = damageTrainingTarget(target, weapon.damage, now);
       if (eliminated) {
         trainingKills += 1;
+        const bonus=eliminationBonus(activeWeapon,trainingHealth,ammo.reserve);
+        trainingHealth=bonus.health;ammo.reserve=bonus.reserve;
         practiceStreak = now - lastPracticeHitAt <= 2_600 ? practiceStreak + 1 : 1;
         lastPracticeHitAt = now;
         const multiplier = Math.min(5, 1 + Math.floor((practiceStreak - 1) / 2));
@@ -319,19 +357,19 @@ if (!webgl2) {
         audio.elimination();
         ui.showHitMarker(true);
         if (multiplier > 1) ui.setCombo(multiplier);
-        ui.addKillFeed('YOU', target.name);
-        ui.setToast(`SENTINEL DOWN · +${points}${multiplier > 1 ? ` · ${multiplier}× STREAK` : ''}`);
+        ui.addKillFeed('SEN', target.name);
+        ui.setToast(`BOT ELENDİ · +${points}${multiplier > 1 ? ` · ${multiplier}× SERİ` : ''}`);
       } else {
         trainingScore += 15;
         ui.showHitMarker(false);
-        ui.setToast(`ARMOR HIT · +15 · ${target.health}% INTEGRITY`);
+        ui.setToast(`İSABET · +15 · ${target.health}% CAN`);
       }
     }
 
     const direction = new THREE.Vector3();
     camera.getWorldDirection(direction);
     const start = camera.position.clone().addScaledVector(direction, 0.42);
-    combatEffects.spawnShot({
+    combatEffects?.spawnShot({
       shooterId: 'local-training',
       weaponId: activeWeapon,
       start: [start.x, start.y, start.z],
@@ -382,7 +420,7 @@ if (!webgl2) {
     if (session && player) {
       if (player.isReloading || player.isRespawning) return;
       if (weaponId !== 'pulsar' && player.specialistWeaponId !== weaponId) {
-        ui.setToast('SUPPLY DEPOT REQUIRED · BUY THIS SYSTEM DURING BUY PHASE');
+        ui.setToast('BU SİLAHI TUR BAŞINDA MARKETTEN AL');
         return;
       }
       activeWeapon = weaponId;
@@ -398,19 +436,26 @@ if (!webgl2) {
   };
 
   const nextWeapon = (): void => {
+    if(session){
+      const next=localPlayer()?.specialistWeaponId;
+      if(next&&isWeaponId(next))selectWeapon(activeWeapon==='pulsar'?next:'pulsar');
+      else if(currentMatchPhase==='warmup')setBuyMenu(true);
+      return;
+    }
     const index = WEAPON_ORDER.indexOf(activeWeapon);
     selectWeapon(WEAPON_ORDER[(index + 1) % WEAPON_ORDER.length]);
   };
 
   const setAim = (enabled: boolean): void => {
-    const allowed = enabled && activeWeapon === 'specter' && !isTouchDevice();
+    const allowed = enabled && activeWeapon === 'specter';
     camera.fov = allowed ? 42 : 78;
     camera.updateProjectionMatrix();
     if (scopeOverlay) scopeOverlay.classList.toggle('is-active', allowed);
   };
 
   const startTraining = (): void => {
-    if (session || sessionStarted || !ui.saveProfile()) return;
+    if (session || sessionStarted || connecting || !ui.saveProfile()) return;
+    void enterArena(); menuPaused=false; controls.clearInput(); resizeGame();
     void closeRoomBrowser();
     practiceMode = true;
     sessionStarted = true;
@@ -420,11 +465,11 @@ if (!webgl2) {
     avatars.clear();
     trainingTargets.forEach((target) => { target.root.visible = true; });
     resetTraining();
-    ui.setModeLabel('DUSTLINE-09 / BOT SKIRMISH');
-    ui.setStatus('OFFLINE BOT SKIRMISH READY', 'ready');
+    ui.setModeLabel('DUSTLINE-09 / BOT MAÇI');
+    ui.setStatus('ÇEVRİMDIŞI BOT MAÇI HAZIR', 'ready');
     ui.showGame();
     if (!isTouchDevice()) controls.requestMouseCapture();
-    ui.setToast('2 MIN · 4 WAVES · 3 LIVES · FREE FOR ALL');
+    ui.setToast('2 DK · 4 DALGA · 3 CAN · HERKES TEK');
   };
 
   const finishTraining = (): void => {
@@ -446,7 +491,7 @@ if (!webgl2) {
     }
     ui.setChallengeResult(trainingScore, trainingHits, trainingKills, accuracy, best);
     ui.showChallengeResult(true);
-    ui.setToast(`${trainingLives > 0 ? 'BOT SKIRMISH · TIME COMPLETE' : 'BOT SKIRMISH · ALL LIVES LOST'}${xpEarned ? ` · +${xpEarned} XP` : ''}`);
+    ui.setToast(`${trainingLives > 0 ? 'BOT MAÇI · SÜRE DOLDU' : 'BOT MAÇI · CANLAR TÜKENDİ'}${xpEarned ? ` · +${xpEarned} XP` : ''}`);
   };
 
   const openServerBrowser = async (): Promise<void> => {
@@ -455,11 +500,11 @@ if (!webgl2) {
       return;
     }
     if (roomBrowserConnecting) return;
-    ui.setServerBrowserStatus('CONNECTING TO LIVE ROOM DIRECTORY…', 'connecting');
+    ui.setServerBrowserStatus('ODA LİSTESİNE BAĞLANILIYOR…', 'connecting');
     const pending = connectRoomBrowser(
       (rooms) => {
         ui.setServerList(rooms);
-        ui.setServerBrowserStatus(`${rooms.length} PUBLIC ROOM${rooms.length === 1 ? '' : 'S'} · LIVE UPDATE`, 'ready');
+        ui.setServerBrowserStatus(`${rooms.length} AÇIK ODA · CANLI`, 'ready');
       },
       (message) => ui.setServerBrowserStatus(message, 'error'),
     );
@@ -472,10 +517,10 @@ if (!webgl2) {
         return;
       }
       roomBrowser = connected;
-      ui.setServerBrowserStatus('LIVE DIRECTORY CONNECTED · ROOMS UPDATE AUTOMATICALLY', 'ready');
+      ui.setServerBrowserStatus('BAĞLANDIN · ODALAR OTOMATİK GÜNCELLENİR', 'ready');
     } catch (error) {
       const detail = error instanceof Error ? error.message : 'Unknown directory error';
-      ui.setServerBrowserStatus(`DIRECTORY UNAVAILABLE · ${detail}`, 'error');
+      ui.setServerBrowserStatus(`ODA LİSTESİNE ULAŞILAMADI · ${detail}`, 'error');
     } finally {
       if (roomBrowserConnecting === pending) roomBrowserConnecting = null;
     }
@@ -498,7 +543,9 @@ if (!webgl2) {
   };
 
   const startSession = async (request: ArenaJoinRequest = { type: 'quick' }): Promise<void> => {
-    if (session || sessionStarted || !ui.saveProfile()) return;
+    if (session || sessionStarted || connecting || !ui.saveProfile()) return;
+    void enterArena(); menuPaused=false; controls.clearInput(); resizeGame();
+    connecting=true;
     practiceMode = false;
     trainingTargets.forEach((target) => { target.root.visible = false; });
     clearTrainingProjectiles(trainingProjectiles, scene);
@@ -506,8 +553,8 @@ if (!webgl2) {
     lastRanking = '';
     spawnPending = true;
     activeOnlineMatchRecorded = false;
-    ui.setStatus(request.type === 'create' ? 'CREATING YOUR NEXORA ROOM…' : request.type === 'join' ? 'CONNECTING TO SELECTED ROOM…' : 'MATCHMAKING · CONNECTING TO NEXORA', 'connecting');
-    if (request.type === 'create') ui.setCreateServerBusy(true, 'CREATING ROOM…');
+    ui.setStatus(request.type === 'create' ? 'ODA KURULUYOR…' : request.type === 'join' ? 'ODAYA BAĞLANILIYOR…' : 'MAÇ ARANIYOR', 'connecting');
+    if (request.type === 'create') ui.setCreateServerBusy(true, 'ODA KURULUYOR…');
     // Request pointer lock while the originating menu click still has user activation.
     if (!isTouchDevice()) controls.requestMouseCapture();
     await closeRoomBrowser();
@@ -531,42 +578,47 @@ if (!webgl2) {
         onEconomyEvent: (event) => {
           if (event.kind === 'purchase') {
             const weapon = getWeaponDefinition(event.weaponId);
-            ui.setToast(`SUPPLY ACQUIRED · ${weapon?.name ?? 'WEAPON'} · CREDITS ${String(event.credits ?? '')}`);
+            ui.setToast(`SATIN ALINDI · ${weapon?.name ?? 'SİLAH'} · KREDİ ${String(event.credits ?? '')}`);
           } else if (event.kind === 'purchase-denied') {
-            ui.setToast(`SUPPLY DENIED · ${String(event.reason ?? 'CHECK CREDITS')}`);
+            ui.setToast(`ALINAMADI · ${String(event.reason ?? 'BAKİYENİ KONTROL ET')}`);
           } else if (event.playerId === session?.sessionId && event.kind === 'round-reward') {
-            ui.setToast(`ROUND PAYOUT · +${String(event.amount ?? 0)} CR`);
+            ui.setToast(`TUR ÖDÜLÜ · +${String(event.amount ?? 0)} CR`);
           } else if (event.playerId === session?.sessionId && event.kind === 'elimination-reward') {
-            ui.setToast(`ELIMINATION BONUS · +${String(event.amount ?? 0)} CR`);
+            ui.setToast(`ELEME ÖDÜLÜ · +${String(event.amount ?? 0)} CR`);
           }
         },
         onMatchEvent: (event) => {
-          if (event.kind === 'warmup') { ui.setToast(`ROUND ${String(event.round).padStart(2, '0')} · BUY PHASE · PRESS B / BUY`); }
-          else if (event.kind === 'live') { audio.roundStart(); ui.setToast('ROUND LIVE · SECURE THE RELAY OR OUTLAST THE RIVAL TEAM'); }
-          else if (event.kind === 'round-end') { const won = event.winner === localPlayer()?.team; audio.roundResult(won); ui.setToast(`${String(event.winner || 'DRAW')} · ${String(event.reason || 'ROUND COMPLETE')}`); }
+          if (event.kind === 'warmup') { ui.setToast(`TUR ${String(event.round).padStart(2, '0')} · ALIŞVERİŞ · B TUŞU / SATIN AL`); }
+          else if (event.kind === 'live') { audio.roundStart(); ui.setToast('TUR BAŞLADI · MERKEZİ ELE GEÇİR VEYA RAKİPLERİ ELE'); }
+          else if (event.kind === 'round-end') { const won = event.winner === localPlayer()?.team; audio.roundResult(won); ui.setToast(`${String(event.winner==='DRAW'?'BERABERE':event.winner || 'BERABERE')} · ${String(event.reason || 'TUR TAMAMLANDI')}`); }
           else if (event.kind === 'match-end') {
             const won = event.winner === localPlayer()?.team;
             audio.roundResult(won);
             if (!activeOnlineMatchRecorded) {
               activeOnlineMatchRecorded = true;
               const progress = completeOnlineMatch(won);
-              ui.setToast(`${String(event.winner || 'TEAM')} WINS THE MATCH · +${progress.xpEarned} XP`);
+              ui.setToast(`${String(event.winner || 'TAKIM')} MAÇI KAZANDI · +${progress.xpEarned} XP`);
             }
           }
         },
         onSystemMessage: (message) => ui.setToast(message),
-        onConnectionError: showConnectionError,
-        onShot: (payload) => combatEffects.spawnShot(payload),
+        onConnectionError: (message) => {
+          if (session && sessionStarted && message === 'Sunucu bağlantısı kapandı.') {
+            void leaveSession();
+          }
+          showConnectionError(message);
+        },
+        onShot: (payload) => combatEffects?.spawnShot(payload),
         onCombat: (payload) => {
           if (payload.kind === 'hit' && payload.attackerId === session?.sessionId) {
             audio.hit();
             ui.showHitMarker(false);
           } else if (payload.kind === 'elimination') {
             if (payload.attackerId === session?.sessionId) audio.elimination();
-            ui.addKillFeed(payload.attackerName || 'PILOT', payload.targetName || 'OPPONENT');
+            ui.addKillFeed(payload.attackerName || 'OYUNCU', payload.targetName || 'RAKİP');
             if (payload.attackerId === session?.sessionId) {
               ui.showHitMarker(true);
-              ui.setToast(`ELIMINATION · ${payload.targetName || 'OPPONENT'} · +100`);
+              ui.setToast(`ELEME · ${payload.targetName || 'RAKİP'} · +100`);
               const now = performance.now();
               onlineStreak = now - lastOnlineEliminationAt <= 5_000 ? onlineStreak + 1 : 1;
               lastOnlineEliminationAt = now;
@@ -575,17 +627,18 @@ if (!webgl2) {
           } else if (payload.kind === 'hit' && payload.targetId === session?.sessionId) {
             audio.playerHit();
             ui.showDamageFlash();
-            ui.setToast(`VITALS IMPACT · ${payload.damage ?? 0}`);
+            ui.setToast(`HASAR · ${payload.damage ?? 0}`);
           } else if (payload.kind === 'respawn' && payload.playerId === session?.sessionId) {
-            ui.setToast('REDEPLOYMENT COMPLETE');
+            ui.setToast('YENİDEN DOĞDUN');
           } else if (payload.kind === 'reload-complete' && payload.playerId === session?.sessionId) {
-            ui.setToast('ENERGY CELL READY');
+            ui.setToast('ENERJİ HAZIR');
           } else if (payload.kind === 'dash' && payload.playerId === session?.sessionId) {
             audio.dash();
-            ui.setToast('DASH READY');
+            ui.setToast('ATILMA HAZIR');
           }
         },
       }, request);
+      connecting=false;
       sessionStarted = true;
       ui.setCreateServerBusy(false);
       ui.setRoomInviteCode(session.roomId);
@@ -602,23 +655,26 @@ if (!webgl2) {
       activeWeapon = player && isWeaponId(player.weaponId) ? player.weaponId : 'pulsar';
       weaponView.setWeapon(activeWeapon);
       ui.setSelectedWeapon(activeWeapon);
-      ui.setModeLabel('DUSTLINE-09 / RELAY CLASH');
-      ui.setStatus('SERVER LINK ESTABLISHED', 'ready');
+      ui.setModeLabel('DUSTLINE-09 / MERKEZ SAVAŞI');
+      ui.setStatus('SUNUCUYA BAĞLANDIN', 'ready');
       ui.showGame();
-      ui.setToast(request.type === 'create' ? `ROOM CREATED · CODE ${session.roomId}` : request.type === 'join' ? `JOINED ROOM · ${session.roomId}` : `CONNECTED · ${player?.team ?? 'TEAM ASSIGNING'}`);
+      ui.setToast(request.type === 'create' ? `ODA KURULDU · KOD ${session.roomId}` : request.type === 'join' ? `ODAYA KATILDIN · ${session.roomId}` : `BAĞLANDIN · ${player?.team ?? 'TAKIM SEÇİLİYOR'}`);
     } catch (error) {
+      connecting=false;
+      if(request.type!=='quick')exitArena();
       if (document.pointerLockElement === canvas) document.exitPointerLock();
-      const detail = error instanceof Error ? error.message : 'Bilinmeyen bağlantı hatası';
-      ui.setCreateServerBusy(false, request.type === 'create' ? `ROOM COULD NOT BE CREATED · ${detail}` : '');
+      const detail = request.type==='join'?'Oda kodunu ve bağlantını kontrol et.':'Ağ bağlantını kontrol edip tekrar dene.';
+      ui.setCreateServerBusy(false, request.type === 'create' ? `ODA KURULAMADI · ${detail}` : '');
       showConnectionError(`Sunucuya bağlanılamadı: ${detail}`);
       if (request.type === 'quick') {
         startTraining();
-        ui.setToast('ONLINE NETWORK UNAVAILABLE · OFFLINE BOT SKIRMISH STARTED');
+        ui.setToast('BAĞLANTI KURULAMADI · ÇEVRİMDIŞI BOT MAÇI BAŞLADI');
       }
     }
   };
 
   const leaveSession = async (): Promise<void> => {
+    menuPaused=false;controls.clearInput();exitArena();
     const activeSession = session;
     session = null;
     sessionStarted = false;
@@ -631,9 +687,7 @@ if (!webgl2) {
     avatars.clear();
     setAim(false);
     if (document.pointerLockElement === canvas) document.exitPointerLock();
-    if (activeSession) {
-      try { await activeSession.leave(); } catch { /* The room may already be closed. */ }
-    }
+    if (activeSession) void activeSession.leave().catch(()=>{});
     ui.setRoomInviteCode('');
     ui.setPlayerCount(0);
     ui.setLocalTeam('');
@@ -643,13 +697,13 @@ if (!webgl2) {
     ui.setBuyMenuOpen(false);
     ui.setEconomyState(0, false);
     ui.showMenu();
-    ui.setStatus('SERVER READY · CHOOSE YOUR NEXT DROP', 'ready');
+    ui.setStatus('SONRAKİ MAÇINI SEÇ', 'ready');
   };
 
   ui.onWeaponChosen((weaponId) => selectWeapon(weaponId));
   ui.onBuyWeapon((weaponId) => {
     if (!session || currentMatchPhase !== 'warmup') {
-      ui.setToast('SUPPLY DEPOT IS CLOSED');
+      ui.setToast('MARKET KAPALI');
       return;
     }
     session.buyWeapon(weaponId);
@@ -672,8 +726,14 @@ if (!webgl2) {
     ui.volumeInput.value = String(Math.round(storedVolume * 100));
   }
   ui.qualitySelect.addEventListener('change', () => {
+    const chosen=ui.qualitySelect.value;
+    save('quality',chosen);
+    if((chosen==='lite')!==!!lite){
+      const url=new URL(location.href);url.searchParams.delete('lite');location.replace(url.href);return;
+    }
+    reduction=1;slowFrames=0;
     const profile = applySelectedGraphicsPreset();
-    ui.setToast(`GRAPHICS PROFILE · ${profile}`);
+    ui.setToast(`GRAFİK KALİTESİ · ${profile}`);
   });
 
   ui.onQuickPlay(() => void startSession({ type: 'quick' }));
@@ -696,25 +756,57 @@ if (!webgl2) {
   ui.retryTrainingButton.addEventListener('click', () => {
     resetTraining();
     ui.showGame();
+    void enterArena();menuPaused=false;
     if (!isTouchDevice()) controls.requestMouseCapture();
-    ui.setToast('NEW SKIRMISH · SENTINELS DEPLOYED');
+    ui.setToast('YENİ MAÇ · BOTLAR HAZIR');
   });
   resultMenuButton?.addEventListener('click', () => void leaveSession());
   ui.resumeButton.addEventListener('click', () => {
     if (!isTouchDevice()) controls.requestMouseCapture();
+    void enterArena();
+    controls.clearInput();menuPaused=false;
     ui.showPause(false);
   });
+  function pauseGame(){
+    if(!sessionStarted||(trainingFinished&&practiceMode)||buyMenuActive)return;
+    ui.showLeaderboard(false);
+    controls.clearInput();fireHeld=false;setAim(false);menuPaused=true;
+    const stats=document.getElementById('pause-stats')!;
+    const me=localPlayer();
+    stats.textContent=practiceMode
+      ?'Can '+Math.round(trainingHealth)+' · '+trainingLives+' hak · '+trainingScore+' puan · '+Math.ceil(trainingRemaining)+' sn'
+      :'Can '+(me?.health??0)+' · '+(me?.credits??0)+' kredi · Oda '+(session?.roomId??'');
+    ui.showPause(true);
+  }
+  controls.onAction=(action)=>{
+    if(action==='release'){fireHeld=false;return}
+    if(!sessionStarted||menuPaused||buyMenuActive||(trainingFinished&&practiceMode))return;
+    if(action==='menu')pauseGame();
+    if(action==='fire'){fireHeld=true;tryFire()}
+    if(action==='next')nextWeapon();
+    if(action==='reload')beginReload();
+    if(action==='focus')setAim(camera.fov>60);
+    if(action==='buy'){
+      if(!practiceMode&&currentMatchPhase==='warmup')setBuyMenu(true);
+      else nextWeapon();
+    }
+  };
+  document.querySelector('#pause-touch')!.addEventListener('click',pauseGame);
+  document.addEventListener('visibilitychange',()=>{if(document.hidden){controls.clearInput();pauseGame()}});
+  document.addEventListener('fullscreenchange',()=>{if(touchMode&&!document.fullscreenElement)pauseGame()});
   ui.leaveButton.addEventListener('click', () => void leaveSession());
   ui.reloadButton.addEventListener('click', beginReload);
   ui.weaponButton.addEventListener('click', nextWeapon);
 
+  let firePointer:number|null=null;
   const onFirePointerDown = (event: PointerEvent): void => {
     event.preventDefault();
     fireHeld = true;
     tryFire();
+    firePointer=event.pointerId;
     ui.fireButton.setPointerCapture?.(event.pointerId);
   };
-  const onFirePointerUp = (): void => { fireHeld = false; };
+  const onFirePointerUp = (event:PointerEvent): void => { if(event.pointerId===firePointer){firePointer=null;fireHeld=false} };
   ui.fireButton.addEventListener('pointerdown', onFirePointerDown);
   window.addEventListener('pointerup', onFirePointerUp);
   window.addEventListener('pointercancel', onFirePointerUp);
@@ -737,6 +829,9 @@ if (!webgl2) {
 
   const onKeyDown = (event: KeyboardEvent): void => {
     if (!sessionStarted) return;
+    if(event.code==='KeyH'&&!event.repeat)setClean(!clean);
+    if(event.code==='Escape'&&document.pointerLockElement!==canvas&&!menuPaused)pauseGame();
+    if(menuPaused)return;
     if (event.code === 'KeyB' && !practiceMode && currentMatchPhase === 'warmup') {
       event.preventDefault();
       setBuyMenu(!buyMenuActive);
@@ -757,7 +852,7 @@ if (!webgl2) {
   window.addEventListener('keydown', onKeyDown);
   window.addEventListener('keyup', onKeyUp);
   window.addEventListener('wheel', (event) => {
-    if (!sessionStarted || isTouchDevice()) return;
+    if (!sessionStarted || isTouchDevice() || menuPaused || buyMenuActive) return;
     const index = WEAPON_ORDER.indexOf(activeWeapon);
     const direction = event.deltaY > 0 ? 1 : -1;
     selectWeapon(WEAPON_ORDER[(index + direction + WEAPON_ORDER.length) % WEAPON_ORDER.length]);
@@ -772,21 +867,26 @@ if (!webgl2) {
     if (!sessionStarted || isTouchDevice()) return;
     const paused = document.pointerLockElement !== canvas;
     if (buyMenuActive) { ui.showPause(false); return; }
-    ui.showPause(paused);
+    if(paused)pauseGame();else {menuPaused=false;ui.showPause(false);}
     if (paused) {
       fireHeld = false;
       setAim(false);
     }
   });
 
-  window.addEventListener('resize', () => {
-    camera.aspect = window.innerWidth / window.innerHeight;
+  function resizeGame(){
+    orient();controls.clearInput();
+    const {width,height}=arenaSize();
+    camera.aspect=width/height;
     camera.updateProjectionMatrix();
     applySelectedGraphicsPreset();
-  });
-
+  }
+  window.addEventListener('resize',resizeGame);
+  window.visualViewport?.addEventListener('resize',resizeGame);
+  screen.orientation?.addEventListener?.('change',()=>requestAnimationFrame(resizeGame));
   inputTimer = window.setInterval(() => {
     if (!session) return;
+    if(menuPaused||buyMenuActive)controls.clearInput();
     const input = controls.read();
     input.yaw += recoilYawOffset;
     input.pitch = Math.max(-1.18, Math.min(1.18, input.pitch + recoilPitchOffset));
@@ -799,6 +899,7 @@ if (!webgl2) {
     clock.update();
     // The opaque command deck covers the world. Keep time in sync while idle.
     if (!sessionStarted) return;
+    if((menuPaused&&practiceMode)||document.hidden)return;
     const delta = Math.min(clock.getDelta(), 0.05);
 
     if (session) {
@@ -823,7 +924,7 @@ if (!webgl2) {
         if (signature !== lastHudSignature) {
           ui.setCombatStats({
             health: local.health,
-            weaponName: weapon ? getWeaponHudName(weapon.id) : 'UNKNOWN WEAPON',
+            weaponName: weapon ? getWeaponHudName(weapon.id) : 'BİLİNMEYEN SİLAH',
             ammoInMagazine: local.ammoInMagazine,
             reserveAmmo: local.reserveAmmo,
             isReloading: local.isReloading,
@@ -839,7 +940,7 @@ if (!webgl2) {
         if (id === session.sessionId) continue;
         let avatar = avatars.get(id);
         if (!avatar) {
-          avatar = createAvatar(player.name, player.accent);
+          avatar = createAvatar(player.name, player.accent, !!lite);
           avatar.root.position.set(player.x, player.y, player.z);
           scene.add(avatar.root);
           avatars.set(id, avatar);
@@ -873,7 +974,7 @@ if (!webgl2) {
           localDashUntil = now + 170;
           nextLocalDashAt = now + 1_250;
           audio.dash();
-          ui.setToast('DASH BURST · COOLDOWN 1.25S');
+          ui.setToast('ATILMA · 1,25 SN BEKLEME');
         }
         input.dash = now < localDashUntil;
         practiceMotion = stepPlayer(practiceMotion, input, delta);
@@ -891,7 +992,7 @@ if (!webgl2) {
         const waveChanged = nextWave > trainingWave;
         if (waveChanged) {
           trainingWave = nextWave;
-          ui.setToast(`WAVE ${trainingWave} · SENTINEL PRESSURE INCREASED`);
+          ui.setToast(`DALGA ${trainingWave} · BOTLAR HIZLANDI`);
         }
         const clockTick = Math.ceil(trainingRemaining * 10);
         if (clockTick !== lastChallengeClockTick || waveChanged) {
@@ -914,7 +1015,7 @@ if (!webgl2) {
           ui.showDamageFlash();
           if (trainingHealth <= 0) {
             attacker.kills++;
-            ui.addKillFeed(attacker.name, 'YOU');
+            ui.addKillFeed(attacker.name, 'SEN');
             trainingLives = Math.max(0, trainingLives - 1);
             trainingInvulnerableUntil = now + 1_850;
             practiceMotion = { x: -17, y: 0, z: 21, velocityY: 0, grounded: true };
@@ -925,10 +1026,10 @@ if (!webgl2) {
             recoilYawOffset = 0;
             trainingScore = Math.max(0, trainingScore - 150);
             trainingHealth = trainingLives > 0 ? 100 : 0;
-            ui.setToast(trainingLives > 0 ? `REDEPLOYED · ${trainingLives} LIVES LEFT · -150 SCORE` : 'ALL LIVES LOST');
+            ui.setToast(trainingLives > 0 ? `YENİDEN DOĞDUN · ${trainingLives} CAN KALDI · -150 PUAN` : 'CANLAR TÜKENDİ');
             if (trainingLives <= 0) finishTraining();
           } else {
-            ui.setToast(`SENTINEL PULSE · SHIELD ${Math.ceil(trainingHealth)}%`);
+            ui.setToast(`BOT İSABETİ · CAN ${Math.ceil(trainingHealth)}%`);
           }
           lastTrainingHealthDisplay = Math.floor(trainingHealth);
           updateTrainingHud();
@@ -954,7 +1055,7 @@ if (!webgl2) {
         trainingReloading = false;
         trainingReloadFinishAt = 0;
         updateTrainingHud();
-        ui.setToast('ENERGY CELL READY');
+        ui.setToast('ENERJİ HAZIR');
       }
 
       const active = getWeaponDefinition(activeWeapon);
@@ -966,26 +1067,47 @@ if (!webgl2) {
     const updateArena = scene.userData.update as ((deltaSeconds: number, elapsedSeconds: number, relayProgress: number) => void) | undefined;
     updateArena?.(delta, clock.getElapsed(), currentRelayProgress);
     weaponView.update(delta);
-    combatEffects.update(delta);
-    if (sessionStarted) radar(performance.now(), camera.position.x, camera.position.z, controls.yaw, localPlayer(), snapshots);
-    scene.userData.simpleShadows.visible = !renderer.shadowMap.enabled;
-    renderer.render(scene, camera);
+    combatEffects?.update(delta);
+    if (!clean) radar(performance.now(), camera.position.x, camera.position.z, controls.yaw, localPlayer(), snapshots);
+    if(renderer){
+      scene.userData.simpleShadows.visible = !renderer.shadowMap.enabled;
+      renderer.render(scene,camera);
+    }else if(lite){
+      camera.updateMatrixWorld();
+      if(practiceMode)for(const bot of trainingTargets)if(bot.root.visible)bot.root.updateMatrixWorld();
+      const actors=practiceMode?trainingTargets.filter(b=>b.root.visible).map(b=>({p:b.root.position,color:'#ff8449'})):
+        [...avatars].filter(([,a])=>a.root.visible).map(([k,a])=>({p:a.root.position,color:snapshots.get(k)?.team===localPlayer()?.team?'#62ebff':'#ff6942'}));
+      lite.draw(camera,activeWeapon,actors,trainingProjectiles.map(p=>p.mesh.position));
+    }
 
     fpsFrames += 1;
     fpsElapsed += clock.getDelta();
     if (fpsElapsed >= 0.75) {
-      ui.setFps(Math.round(fpsFrames / fpsElapsed));
+      const fps=Math.round(fpsFrames/fpsElapsed);
+      ui.setFps(fps);
+      if(renderer&&ui.qualitySelect.value==='auto'){
+        slowFrames=fps<30?slowFrames+1:0;
+        if(slowFrames>=2&&reduction>.56){
+          reduction=Math.max(.55,reduction*.8);slowFrames=0;
+          applySelectedGraphicsPreset();renderer.shadowMap.enabled=false;
+        }
+      }
       fpsFrames = 0;
       fpsElapsed = 0;
     }
   };
 
-  renderer.setAnimationLoop(render);
+  if(renderer)renderer.setAnimationLoop(render);
+  else {
+    let last=-100;
+    const tick=(t:number)=>{if(t-last>=30){render();last=t}requestAnimationFrame(tick)};
+    requestAnimationFrame(tick);
+  }
 
   window.addEventListener('beforeunload', () => {
     window.clearInterval(inputTimer);
     controls.destroy();
-    combatEffects.dispose();
+    combatEffects?.dispose();
     if (session) void session.leave();
   });
 }

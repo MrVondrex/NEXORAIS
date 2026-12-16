@@ -3,6 +3,8 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { SOLID_BLOCKS, type SolidBlock } from '../../../../packages/shared/src/arena.js';
 import { paint, seeded, stencil, surface } from './surfaces.js';
 
+// Defer materials and map textures until the WebGL renderer is selected.
+export function createArenaScene(): THREE.Scene {
 const sand = surface('stucco'), masonry = surface('stone'), timber = surface('wood');
 const finish = (color: number, map?: THREE.Texture) => new THREE.MeshStandardMaterial({ color, map: map ?? null, roughness: 0.93 });
 const wall = finish(0xffffff, sand), stone = finish(0xffffff, masonry), cream = finish(0xffefd6);
@@ -293,7 +295,6 @@ function ground(scene: THREE.Scene): void {
   scene.userData.simpleShadows = shadeMesh;
 }
 
-export function createArenaScene(): THREE.Scene {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0xb6d4e5);
   scene.fog = new THREE.FogExp2(0xedd7bc, 0.009);

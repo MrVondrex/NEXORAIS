@@ -106,7 +106,7 @@ export interface GameUI {
 }
 
 const WEAPON_COLORS: Record<WeaponId, string> = {
-  pulsar: '#62d9e8', shard: '#ffa65c', vector: '#8ee6b7', nova: '#ffcf70', specter: '#9bbcff',
+  pulsar: '#62d9e8', shard: '#ffa65c', vector: '#8ee6b7', nova: '#ffcf70', specter: '#9bbcff', echo: '#bb97ff', aurora: '#58ffe0',
 };
 
 export function mountUI(root: HTMLElement): GameUI {
@@ -125,15 +125,15 @@ export function mountUI(root: HTMLElement): GameUI {
         <span class="armory-silhouette"><i></i><b></b><em></em></span>
         <strong>${weapon.name}</strong>
         <small>${weapon.role}</small>
-        <span class="armory-stats"><i>MAG ${weapon.magazineSize}</i><i>DMG ${weapon.damage}</i></span>
-        <span class="armory-select-label">PREVIEW</span>
+        <span class="armory-stats"><i>KAPASİTE ${weapon.magazineSize}</i><i>HASAR ${weapon.damage}</i></span>
+        <span class="armory-select-label">ÖNİZLEME</span>
       </button>`;
   }).join('');
 
   const supplyCards = WEAPON_ORDER.filter((id) => id !== 'pulsar').map((id, index) => {
     const weapon = getWeaponDefinition(id);
     if (!weapon) return '';
-    return `<button class="supply-card" type="button" data-buy-weapon="${id}" style="--weapon-accent:${WEAPON_COLORS[id]}"><span class="supply-index">0${index + 1}</span><strong>${weapon.name}</strong><small>${weapon.role}</small><b>${WEAPON_PRICES[id].toLocaleString('en-US')} CR</b><i>BUY</i></button>`;
+    return `<button class="supply-card" type="button" data-buy-weapon="${id}" style="--weapon-accent:${WEAPON_COLORS[id]}"><span class="supply-index">0${index + 1}</span><strong>${weapon.name}</strong><small>${weapon.role}</small><b>${WEAPON_PRICES[id].toLocaleString('tr-TR')} CR</b><i>SATIN AL</i></button>`;
   }).join('');
 
   root.innerHTML = `
@@ -142,143 +142,143 @@ export function mountUI(root: HTMLElement): GameUI {
         <aside class="menu-rail">
           <div class="brand-lockup">
             <div class="brand-mark"><span></span><span></span><span></span></div>
-            <div><div class="brand-name">NEXORA</div><div class="brand-subtitle">OPEN WEB COMBAT</div></div>
+            <div><div class="brand-name">NEXORA</div><div class="brand-subtitle">ÇEVRİMİÇİ ARENA</div></div>
           </div>
           <div class="rail-profile">
             <div class="pilot-avatar" id="rail-pilot-avatar">N</div>
-            <div class="pilot-meta"><strong id="rail-pilot-name">PILOT</strong><small id="rail-pilot-level">FIELD RECRUIT · LVL 01</small></div>
+            <div class="pilot-meta"><strong id="rail-pilot-name">OYUNCU</strong><small id="rail-pilot-level">ACEMİ · SV 01</small></div>
             <span class="online-indicator"></span>
           </div>
-          <nav class="menu-nav" aria-label="Main menu">
-            <button class="nav-button is-active" type="button" data-page="home"><span>◈</span> OVERVIEW</button>
-            <button class="nav-button" type="button" data-page="play"><span>⌁</span> PLAY</button>
-            <button class="nav-button" type="button" data-page="servers"><span>▤</span> SERVERS</button>
-            <button class="nav-button" type="button" data-page="armory"><span>◇</span> ARMORY</button>
-            <button class="nav-button" type="button" data-page="profile"><span>▣</span> PROFILE</button>
-            <button class="nav-button" type="button" data-page="settings"><span>⚙</span> SETTINGS</button>
+          <nav class="menu-nav" aria-label="Ana menü">
+            <button class="nav-button is-active" type="button" data-page="home"><span>◈</span> ANA MENÜ</button>
+            <button class="nav-button" type="button" data-page="play"><span>⌁</span> OYNA</button>
+            <button class="nav-button" type="button" data-page="servers"><span>▤</span> SUNUCULAR</button>
+            <button class="nav-button" type="button" data-page="armory"><span>◇</span> CEPHANELİK</button>
+            <button class="nav-button" type="button" data-page="profile"><span>▣</span> PROFİL</button>
+            <button class="nav-button" type="button" data-page="settings"><span>⚙</span> AYARLAR</button>
           </nav>
-          <div class="rail-bottom"><span class="rail-build-dot"></span><span>BUILD 0.11.0 · DUSTLINE</span><small>WEBGL 2</small></div>
+          <div class="rail-bottom"><span class="rail-build-dot"></span><span>SÜRÜM 0.12.0 · DUSTLINE</span><small id="engine-label">WEBGL 2</small></div>
         </aside>
 
         <main class="menu-main">
           <header class="menu-topbar">
-            <div><span class="topbar-kicker">NEXORA NETWORK</span><strong id="topbar-page-title">COMMAND DECK</strong></div>
-            <div class="topbar-right"><span class="network-pill"><i></i> NETWORK READY</span><div class="callsign-control"><label class="callsign-field"><span>CALLSIGN</span><input id="pilot-name" maxlength="16" autocomplete="nickname" spellcheck="false" title="Saved on this browser and used when you join your next room" value="Pilot" /></label><button id="save-callsign" class="call-sign-save" type="button">SAVE</button></div><small id="callsign-save-status" class="callsign-save-status" aria-live="polite"></small></div>
+            <div><span class="topbar-kicker">NEXORA AĞI</span><strong id="topbar-page-title">ANA MENÜ</strong></div>
+            <div class="topbar-right"><span class="network-pill"><i></i> BAĞLANTI HAZIR</span><div class="callsign-control"><label class="callsign-field"><span>OYUNCU ADI</span><input id="pilot-name" maxlength="16" autocomplete="nickname" spellcheck="false" title="Oyuncu adın bu tarayıcıda saklanır." value="Pilot" /></label><button id="save-callsign" class="call-sign-save" type="button">KAYDET</button></div><small id="callsign-save-status" class="callsign-save-status" aria-live="polite"></small></div>
           </header>
 
           <section class="menu-page is-active" data-page-content="home">
-            <div class="welcome-strip"><span>SEASON 01 <b>·</b> COMPETITIVE OPERATIONS</span><span>SERVER CAPACITY <strong>16 PILOTS</strong></span></div>
+            <div class="welcome-strip"><span>SEZON 01 <b>·</b> REKABETÇİ MAÇ</span><span>KAPASİTE <strong>16 OYUNCU</strong></span></div>
             <div class="hero-grid">
               <div class="hero-copy">
-                <div class="menu-eyebrow"><span class="status-dot"></span> TACTICAL TEAM ARENA · LIVE</div>
-                <h1>TAKE THE<br /><em>RELAY.</em></h1>
-                <p>Two teams. One central relay. Win online rounds through control and coordination, or fight six roaming Sentinel operators in a timed offline survival run.</p>
-                <div class="hero-actions">
-                  <button id="play-button" class="primary-button" type="button"><span>QUICK PLAY</span><span class="button-arrow">↗</span></button>
-                  <button id="training-button" class="secondary-button" type="button"><span class="button-play">▶</span> BOT SKIRMISH <small>2 MIN · 4 WAVES</small></button>
-                  <button id="open-server-browser-home" class="server-browser-hero-button" type="button">SERVER BROWSER ↗</button>
+                <div class="menu-eyebrow"><span class="status-dot"></span> TAKIM ARENASI</div>
+                <h1>MERKEZİ<br /><em>ELE GEÇİR.</em></h1>
+                <p>İki takım, tek hedef. Takımınla merkezi ele geçir ya da çevrimdışı arenada altı bota karşı tek başına mücadele et.</p>
+                <div class="touch-tip">Solda hareket · Sağda bakış ve ateş · Sol üstte menü</div><div class="hero-actions">
+                  <button id="play-button" class="primary-button" type="button"><span>HIZLI OYNA</span><span class="button-arrow">↗</span></button>
+                  <button id="training-button" class="secondary-button" type="button"><span class="button-play">▶</span> BOT MAÇI <small>2 DK · 4 DALGA</small></button>
+                  <button id="open-server-browser-home" class="server-browser-hero-button" type="button">SUNUCU LİSTESİ ↗</button>
                 </div>
-                <div id="connection-status" class="connection-status" data-state="ready"><span class="status-dot"></span> SERVER READY · WAITING FOR DEPLOYMENT</div>
+                <div id="connection-status" class="connection-status" data-state="ready"><span class="status-dot"></span> OYUNA HAZIR</div>
                 <div id="fatal-message" class="fatal-message" hidden></div>
               </div>
-              <div class="hero-art" aria-label="Dustline arena preview">
+              <div class="hero-art" aria-label="Dustline önizlemesi">
                 <div class="hero-art-grid"></div><div class="hero-sun"></div>
                 <div class="hero-tower tower-a"></div><div class="hero-tower tower-b"></div><div class="hero-tower tower-c"></div>
                 <div class="hero-catwalk"></div><div class="hero-scanline"></div>
-                <div class="hero-map-tag"><small>FEATURED ARENA</small><strong>DUSTLINE <b>09</b></strong><span>INDUSTRIAL / MID CONTROL</span></div>
+                <div class="hero-map-tag"><small>ÖNE ÇIKAN HARİTA</small><strong>DUSTLINE <b>09</b></strong><span>SANAYİ BÖLGESİ</span></div>
                 <div class="hero-coordinates">35° 41' 22" N&nbsp; 139° 41' 30" E</div>
               </div>
             </div>
             <div class="overview-cards">
-              <article class="overview-card"><small>GAME MODE</small><strong>RELAY CLASH</strong><span>EMBER VS TIDE · ROUND BASED</span><i class="card-accent cyan"></i></article>
-              <article class="overview-card"><small>COMPETITIVE FORMAT</small><strong>FIRST TO 5</strong><span>90 SEC ROUNDS · BUY PHASE · 16 MAX</span><i class="card-accent amber"></i></article>
-              <article class="overview-card"><small>WEAPON PREVIEW</small><strong id="overview-weapon">PULSAR</strong><span id="overview-weapon-role">BALANCED PULSE CARBINE</span><i class="card-accent green"></i></article>
-              <article class="overview-card"><small>PERSONAL BEST</small><strong id="overview-best">0</strong><span>BOT SKIRMISH SCORE</span><i class="card-accent blue"></i></article>
+              <article class="overview-card"><small>OYUN MODU</small><strong>MERKEZ SAVAŞI</strong><span>EMBER VE TIDE · TUR TABANLI</span><i class="card-accent cyan"></i></article>
+              <article class="overview-card"><small>MAÇ KURALLARI</small><strong>5 TUR KAZAN</strong><span>90 SN · MARKET · 16 KİŞİ</span><i class="card-accent amber"></i></article>
+              <article class="overview-card"><small>SEÇİLİ SİLAH</small><strong id="overview-weapon">PULSAR</strong><span id="overview-weapon-role">DENGELİ ENERJİ ATIMI</span><i class="card-accent green"></i></article>
+              <article class="overview-card"><small>REKORUN</small><strong id="overview-best">0</strong><span>BOT MAÇI PUANI</span><i class="card-accent blue"></i></article>
             </div>
-            <div class="menu-bottom-row"><div><b>FIELD NOTE 01</b><span>Use SHIFT to dash through exposed lanes. Save it for repositioning.</span></div><button class="text-link" type="button" data-go-page="armory">VIEW ARMORY ↗</button></div>
+            <div class="menu-bottom-row"><div><b>GÜÇLENDİRME</b><span>Rakip elediğinde 12 can ve kullandığın silahın şarjörünün dörtte biri kadar yedek enerji kazanırsın.</span></div><button class="text-link" type="button" data-go-page="armory">SİLAHLARI GÖR ↗</button></div>
           </section>
 
           <section class="menu-page" data-page-content="play">
-            <div class="page-heading"><div><span class="section-kicker">DEPLOYMENT / 01</span><h2>CHOOSE YOUR <em>DROP.</em></h2><p>Play the new team-based Relay Clash, where rounds are decided by relay control or team elimination. Solo challenges remain offline only.</p></div><div class="page-index">01 <i>/</i> 06</div></div>
+            <div class="page-heading"><div><span class="section-kicker">OYUN MODLARI / 01</span><h2>MODUNU <em>SEÇ.</em></h2><p>Merkezi ele geçir veya rakip takımı ele. Tek başına oynamak istersen çevrimdışı bot maçını seç.</p></div><div class="page-index">01 <i>/</i> 05</div></div>
             <div class="mode-grid">
-              <article class="mode-card mode-online"><div class="mode-art online-art"><i></i><b></b><span></span></div><div class="mode-card-content"><span class="mode-tag"><i></i> LIVE MULTIPLAYER</span><h3>RELAY CLASH</h3><p>Host a room, browse public servers, or join a friend by room code. Choose 1v1 or 2v2 bot fill when you host.</p><div class="mode-meta"><span>EMBER VS TIDE</span><span>16 MAX</span><span>BEST OF 9</span></div><button id="play-button-secondary" class="primary-button" type="button"><span>FIND MATCH</span><span class="button-arrow">↗</span></button></div></article>
-              <article class="mode-card mode-training"><div class="mode-art training-art"><i></i><b></b><span></span></div><div class="mode-card-content"><span class="mode-tag training-tag"><i></i> SOLO CHALLENGE</span><h3>BOT SKIRMISH</h3><p>Six Sentinels fight you and each other across four waves. Use cover, jump and dash, manage your energy cells, and survive with three lives in this offline arena match.</p><div class="mode-meta"><span>2 MIN</span><span>4 WAVES</span><span>3 LIVES</span></div><button id="training-button-secondary" class="secondary-button" type="button"><span>START SKIRMISH</span><span class="button-arrow">↗</span></button></div></article>
+              <article class="mode-card mode-online"><div class="mode-art online-art"><i></i><b></b><span></span></div><div class="mode-card-content"><span class="mode-tag"><i></i> ÇEVRİMİÇİ</span><h3>MERKEZ SAVAŞI</h3><p>Oda kur, sunucu seç ya da arkadaşının koduyla katıl. Oda kurarken botlarla 1’e 1 veya 2’ye 2 oynayabilirsin.</p><div class="mode-meta"><span>EMBER VE TIDE</span><span>16 KİŞİ</span><span>9 TUR</span></div><button id="play-button-secondary" class="primary-button" type="button"><span>MAÇ BUL</span><span class="button-arrow">↗</span></button></div></article>
+              <article class="mode-card mode-training"><div class="mode-art training-art"><i></i><b></b><span></span></div><div class="mode-card-content"><span class="mode-tag training-tag"><i></i> TEK OYUNCULU</span><h3>BOT MAÇI</h3><p>Altı bot hem sana hem birbirine karşı. Dört dalga boyunca üç canla hayatta kal. Her elemede can ve yedek enerji kazan.</p><div class="mode-meta"><span>2 DK</span><span>4 DALGA</span><span>3 CAN</span></div><button id="training-button-secondary" class="secondary-button" type="button"><span>MAÇA BAŞLA</span><span class="button-arrow">↗</span></button></div></article>
             </div>
-            <div class="map-feature"><div class="map-feature-art"><span>DUSTLINE // 09</span><i></i><b></b></div><div><small>AVAILABLE ARENA</small><strong>DUSTLINE-09</strong><p>Industrial transit complex · Three connected lanes · Central relay zone · Two team-side approaches.</p></div><span class="map-ready">AVAILABLE</span></div>
-            <div class="server-action-strip"><div><small>NEXORA NETWORK</small><strong>PLAY YOUR WAY</strong><span>Jump into a public match or host a room for your group.</span></div><button id="open-server-browser-play" class="secondary-button" type="button">BROWSE SERVERS ↗</button><button id="open-create-server-play" class="primary-button" type="button">CREATE SERVER ↗</button></div>
+            <div class="map-feature"><div class="map-feature-art"><span>DUSTLINE // 09</span><i></i><b></b></div><div><small>HARİTA</small><strong>DUSTLINE-09</strong><p>Birbirine bağlı üç yol, iki takım üssü ve ortada bir kontrol noktası.</p></div><span class="map-ready">HAZIR</span></div>
+            <div class="server-action-strip"><div><small>NEXORA AĞI</small><strong>KENDİ ODANI KUR</strong><span>Herkese açık bir maça katıl veya arkadaşlarınla oynamak için oda kur.</span></div><button id="open-server-browser-play" class="secondary-button" type="button">ODALARA GÖZ AT ↗</button><button id="open-create-server-play" class="primary-button" type="button">ODA KUR ↗</button></div>
           </section>
 
           <section class="menu-page" data-page-content="servers">
-            <div class="page-heading"><div><span class="section-kicker">MULTIPLAYER / NETWORK</span><h2>FIND YOUR <em>SERVER.</em></h2><p>Join a public room, host your own session, or use an invite code from a friend. Room data updates live.</p></div><div class="page-index">02 <i>/</i> 06</div></div>
-            <div class="server-browser-topline"><div class="server-browser-status" id="server-browser-status" data-state="connecting"><i></i><span>CONNECTING TO SERVER DIRECTORY…</span></div><div class="server-browser-actions"><button id="refresh-servers" class="small-outline-button" type="button">↻ REFRESH</button><button id="open-create-server" class="small-primary-button" type="button">＋ CREATE SERVER</button></div></div>
+            <div class="page-heading"><div><span class="section-kicker">ÇOK OYUNCULU</span><h2>SUNUCU <em>BUL.</em></h2><p>Listeden bir oda seç, kendi odanı kur ya da davet koduyla katıl. Liste otomatik güncellenir.</p></div><div class="page-index">02 <i>/</i> 05</div></div>
+            <div class="server-browser-topline"><div class="server-browser-status" id="server-browser-status" data-state="connecting"><i></i><span>ODALAR ARANIYOR…</span></div><div class="server-browser-actions"><button id="refresh-servers" class="small-outline-button" type="button">↻ YENİLE</button><button id="open-create-server" class="small-primary-button" type="button">＋ ODA KUR</button></div></div>
             <div class="server-browser-layout">
-              <div class="server-list-panel"><div class="server-list-heading"><div><small>PUBLIC ROOMS</small><strong>LIVE SERVER LIST</strong></div><label class="server-search"><span>⌕</span><input id="server-search" type="search" placeholder="SEARCH SERVER…" autocomplete="off" /></label></div><div class="server-filter-tabs" role="group" aria-label="Filter servers"><button class="is-active" type="button" data-server-filter="all">ALL ROOMS</button><button type="button" data-server-filter="waiting">WAITING</button><button type="button" data-server-filter="live">IN MATCH</button></div><div class="server-table-labels"><span>SERVER / MAP</span><span>MODE</span><span>PLAYERS</span><span>STATUS</span><span>JOIN</span></div><div id="server-list" class="server-list"><div class="server-empty"><b>SCANNING NETWORK</b><span>Waiting for live rooms…</span></div></div></div>
-              <aside class="join-code-panel"><span class="section-kicker">DIRECT CONNECT</span><h3>HAVE A<br /><em>ROOM CODE?</em></h3><p>Enter the room ID shared by the host. Private rooms can be joined with their code.</p><form id="join-code-form"><label for="join-code-input">ROOM CODE</label><input id="join-code-input" maxlength="32" placeholder="Enter room ID" autocomplete="off" spellcheck="false" /><button class="primary-button" type="submit">JOIN ROOM <span>↗</span></button></form><div class="join-code-note">ROOMS RUN ON NEXORA NETWORK · UP TO 16 PILOTS</div></aside>
+              <div class="server-list-panel"><div class="server-list-heading"><div><small>AÇIK ODALAR</small><strong>SUNUCU LİSTESİ</strong></div><label class="server-search"><span>⌕</span><input id="server-search" type="search" placeholder="SUNUCU ARA…" autocomplete="off" /></label></div><div class="server-filter-tabs" role="group" aria-label="Sunucuları filtrele"><button class="is-active" type="button" data-server-filter="all">TÜMÜ</button><button type="button" data-server-filter="waiting">BEKLEMEDE</button><button type="button" data-server-filter="live">MAÇTA</button></div><div class="server-table-labels"><span>SUNUCU / HARİTA</span><span>MOD</span><span>OYUNCU</span><span>DURUM</span><span>KATIL</span></div><div id="server-list" class="server-list"><div class="server-empty"><b>ODALAR ARANIYOR</b><span>Odalar aranıyor…</span></div></div></div>
+              <aside class="join-code-panel"><span class="section-kicker">KODLA KATIL</span><h3>DAVET<br /><em>KODUN VAR MI?</em></h3><p>Oda sahibinden aldığın kodu gir. Özel odalara da bu kodla katılabilirsin.</p><form id="join-code-form"><label for="join-code-input">ODA KODU</label><input id="join-code-input" maxlength="32" placeholder="Oda kodunu gir" autocomplete="off" spellcheck="false" /><button class="primary-button" type="submit">ODAYA KATIL <span>↗</span></button></form><div class="join-code-note">ODALAR EN FAZLA 16 KİŞİLİKTİR</div></aside>
             </div>
           </section>
 
           <section class="menu-page" data-page-content="armory">
-            <div class="page-heading"><div><span class="section-kicker">EQUIPMENT / 02</span><h2>CHOOSE YOUR <em>EDGE.</em></h2><p>Inspect all five energy systems. In Relay Clash, you deploy with Pulsar and purchase one specialist weapon during each ten-second BUY PHASE. Free weapon switching remains available in local practice.</p></div><div class="page-index">02 <i>/</i> 06</div></div>
+            <div class="page-heading"><div><span class="section-kicker">EKİPMAN / 02</span><h2>SİLAHINI <em>SEÇ.</em></h2><p>Yedi enerji silahını incele. Çevrimiçi turlara Pulsar ile başlarsın. İlk 10 saniyede bir özel silah alabilirsin. Antrenmanda hepsi ücretsiz.</p></div><div class="page-index">03 <i>/</i> 05</div></div>
             <div class="armory-grid">${weaponCards}</div>
-            <div class="armory-footer"><span id="armory-selected-name">PULSAR PREVIEW</span><span>ONLINE: PULSAR + ONE SPECIALIST PURCHASE PER ROUND</span></div>
+            <div class="armory-footer"><span id="armory-selected-name">PULSAR ÖNİZLEME</span><span>HER TURDA PULSAR VE BİR ÖZEL SİLAH</span></div>
           </section>
 
           <section class="menu-page" data-page-content="profile">
-            <div class="page-heading"><div><span class="section-kicker">PILOT RECORD / 03</span><h2>YOUR <em>PROFILE.</em></h2><p>Your callsign, level, daily tasks and profile emblem. Progress is saved on this browser only.</p></div><div class="page-index">03 <i>/</i> 06</div></div>
-            <div class="profile-layout"><div class="profile-card" id="profile-card" data-emblem="cyan"><div class="profile-emblem" id="profile-emblem">N</div><span class="section-kicker">NEXORA PILOT</span><h3 id="profile-name">PILOT</h3><span class="rank-chip" id="profile-rank">FIELD RECRUIT · LVL 01</span><div class="profile-level-row"><span>LEVEL <b id="profile-level">01</b></span><span><b id="profile-xp-label">0 / 300 XP</b></span></div><div class="profile-xp"><div><i id="profile-xp-fill"></i></div></div><div class="profile-personal-best"><span>PERSONAL BEST</span><b id="profile-best-inline">0 POINTS</b></div></div><div class="profile-stats"><article><small>BEST BOT SKIRMISH</small><strong id="profile-best">0</strong><span>POINTS</span></article><article><small>SENTINEL HITS</small><strong id="profile-hits">0</strong><span>LOCAL RECORD</span></article><article><small>RUNS PLAYED</small><strong id="profile-trials">0</strong><span>OFFLINE</span></article><article><small>LAST ACCURACY</small><strong id="profile-accuracy">—</strong><span>LAST SKIRMISH</span></article><article><small>ONLINE WINS</small><strong id="profile-online-wins">0</strong><span>RELAY CLASH</span></article><article><small>MATCHES PLAYED</small><strong id="profile-matches">0</strong><span>LOCAL PROFILE</span></article></div></div><div class="profile-extra-grid"><section class="profile-customizer"><div class="profile-panel-heading"><div><span class="section-kicker">IDENTITY / CUSTOMIZATION</span><h3>PILOT EMBLEM</h3></div><small>FREE COSMETIC</small></div><p>Choose your profile accent. This changes your local profile card and does not affect team identification.</p><div class="emblem-options"><button type="button" data-emblem="cyan" aria-label="Cyan emblem"><i></i><span>CYAN</span></button><button type="button" data-emblem="amber" aria-label="Amber emblem"><i></i><span>AMBER</span></button><button type="button" data-emblem="mint" aria-label="Mint emblem"><i></i><span>MINT</span></button><button type="button" data-emblem="violet" aria-label="Violet emblem"><i></i><span>VIOLET</span></button></div><div id="profile-save-feedback" class="profile-save-feedback" aria-live="polite">PROFILE SAVED ON THIS DEVICE</div></section><section class="profile-missions"><div class="profile-panel-heading"><div><span class="section-kicker">DAILY OPERATIONS</span><h3>MISSION BOARD</h3></div><small>LOCAL DAILY RESET</small></div><div id="daily-missions" class="daily-missions"></div></section></div>
+            <div class="page-heading"><div><span class="section-kicker">OYUNCU KAYDI / 03</span><h2>OYUNCU <em>PROFİLİN.</em></h2><p>Oyuncu adını, seviyeni ve günlük görevlerini buradan takip et. İlerlemen bu tarayıcıya kaydedilir.</p></div><div class="page-index">04 <i>/</i> 05</div></div>
+            <div class="profile-layout"><div class="profile-card" id="profile-card" data-emblem="cyan"><div class="profile-emblem" id="profile-emblem">N</div><span class="section-kicker">NEXORA OYUNCU</span><h3 id="profile-name">OYUNCU</h3><span class="rank-chip" id="profile-rank">ACEMİ · SV 01</span><div class="profile-level-row"><span>SEVİYE <b id="profile-level">01</b></span><span><b id="profile-xp-label">0 / 300 XP</b></span></div><div class="profile-xp"><div><i id="profile-xp-fill"></i></div></div><div class="profile-personal-best"><span>REKORUN</span><b id="profile-best-inline">0 PUAN</b></div></div><div class="profile-stats"><article><small>BOT REKORU</small><strong id="profile-best">0</strong><span>PUAN</span></article><article><small>BOTA İSABET</small><strong id="profile-hits">0</strong><span>YEREL KAYIT</span></article><article><small>BOT MAÇLARI</small><strong id="profile-trials">0</strong><span>ÇEVRİMDIŞI</span></article><article><small>İSABET ORANI</small><strong id="profile-accuracy">—</strong><span>SON BOT MAÇI</span></article><article><small>GALİBİYET</small><strong id="profile-online-wins">0</strong><span>MERKEZ SAVAŞI</span></article><article><small>MAÇ SAYISI</small><strong id="profile-matches">0</strong><span>YEREL PROFİL</span></article></div></div><div class="profile-extra-grid"><section class="profile-customizer"><div class="profile-panel-heading"><div><span class="section-kicker">KİŞİSELLEŞTİRME</span><h3>OYUNCU AMBLEMİ</h3></div><small>ÜCRETSİZ</small></div><p>Profil rengini seç. Bu seçim takım rengini etkilemez.</p><div class="emblem-options"><button type="button" data-emblem="cyan" aria-label="Turkuaz amblem"><i></i><span>TURKUAZ</span></button><button type="button" data-emblem="amber" aria-label="Kehribar amblem"><i></i><span>KEHRİBAR</span></button><button type="button" data-emblem="mint" aria-label="Nane yeşili amblem"><i></i><span>NANE</span></button><button type="button" data-emblem="violet" aria-label="Mor amblem"><i></i><span>MOR</span></button></div><div id="profile-save-feedback" class="profile-save-feedback" aria-live="polite">PROFİL BU CİHAZDA KAYITLI</div></section><section class="profile-missions"><div class="profile-panel-heading"><div><span class="section-kicker">GÜNLÜK HEDEFLER</span><h3>GÖREVLER</h3></div><small>HER GÜN YENİLENİR</small></div><div id="daily-missions" class="daily-missions"></div></section></div>
           </section>
 
           <section class="menu-page" data-page-content="settings">
-            <div class="page-heading"><div><span class="section-kicker">SYSTEM CONFIG / 04</span><h2>MAKE IT <em>YOURS.</em></h2><p>Adjust performance and input feel. Your graphics preset applies immediately.</p></div><div class="page-index">04 <i>/</i> 06</div></div>
-            <div class="settings-grid"><div class="settings-panel"><h3>VIDEO</h3><label class="settings-row"><span><b>GRAPHICS PROFILE</b><small>Choose the right balance for your device.</small></span><select id="quality-select" class="quality-select"><option value="auto" selected>AUTO · RECOMMENDED</option><option value="ultra">ULTRA</option><option value="high">HIGH</option><option value="low">LOW</option><option value="potato">POTATO · PERFORMANCE</option></select></label><div class="settings-note">LOW / POTATO reduces effects and render cost while preserving model silhouettes and weapon identity.</div></div><div class="settings-panel"><h3>INPUT</h3><label class="settings-row slider-row"><span><b>MOUSE SENSITIVITY</b><small>Lower is steadier. Higher turns faster.</small></span><output id="sensitivity-value">100%</output><input id="sensitivity-input" type="range" min="45" max="180" step="5" value="100" /></label><div class="settings-note">PC: WASD · Mouse · Space · Shift dash · R reload · 1–5 weapons · TAB scoreboard · Right mouse aim (Specter).</div></div><div class="settings-panel"><h3>AUDIO</h3><label class="settings-row slider-row"><span><b>MASTER VOLUME</b><small>Arcade weapon, hit, reload and dash feedback.</small></span><output id="volume-value">46%</output><input id="volume-input" type="range" min="0" max="100" step="2" value="46" /></label><div class="settings-note">Original synthesized sound cues. No background audio loops.</div></div></div>
+            <div class="page-heading"><div><span class="section-kicker">AYARLAR / 04</span><h2>KENDİNE <em>UYARLA.</em></h2><p>Grafik kalitesini, hassasiyeti ve sesi cihazına göre ayarla.</p></div><div class="page-index">05 <i>/</i> 05</div></div>
+            <div class="settings-grid"><div class="settings-panel"><h3>GÖRÜNTÜ</h3><label class="settings-row"><span><b>SADE EKRAN</b><small>Maçta yalnızca oyun görünür. Sol üst köşe veya Esc ile menüyü aç.</small></span><input id="clean-mode" type="checkbox" /></label><label class="settings-row"><span><b>GRAFİK KALİTESİ</b><small>Cihazına uygun kaliteyi seç.</small></span><select id="quality-select" class="quality-select"><option value="auto" selected>OTOMATİK</option><option value="ultra">ULTRA</option><option value="high">YÜKSEK</option><option value="low">DÜŞÜK</option><option value="potato">ÇOK DÜŞÜK</option><option value="lite">UYUMLULUK · CANVAS</option></select></label><div class="settings-note">Uyumluluk modu WebGL olmadan çalışır. Bu moda geçerken menü yeniden yüklenir.</div></div><div class="settings-panel"><h3>KONTROLLER</h3><div class="touch-guide"><strong>DOKUNMATİK KONTROLLER</strong><br>Solda sürükle ve hareket et. Çift dokunarak atıl. Sağda sürükle ve bak. Ateş için dokun veya basılı tut. Zıplamak için sağda yukarı kaydır.<br>Sol üst menü · Sağ üst ilk 10 saniye market, sonra silah değişimi · Alt orta silah değişimi · Hemen sağı dolum</div><label class="settings-row slider-row"><span><b>HASSASİYET</b><small>Düşük değer daha hassas, yüksek değer daha hızlı dönüş sağlar.</small></span><output id="sensitivity-value">100%</output><input id="sensitivity-input" type="range" min="45" max="180" step="5" value="100" /></label><div class="settings-note">WASD hareket · Boşluk zıpla · Shift atıl · R doldur · 1–7 silah · B market · Tab skor · Sağ tık yakınlaştır · H ekranı sadeleştir</div></div><div class="settings-panel"><h3>SES</h3><label class="settings-row slider-row"><span><b>SES DÜZEYİ</b><small>Atış, isabet, dolum ve hareket sesleri.</small></span><output id="volume-value">46%</output><input id="volume-input" type="range" min="0" max="100" step="2" value="46" /></label><div class="settings-note">Sesler oyun içinde üretilir.</div></div></div>
           </section>
 
-          <footer class="menu-footer"><span>NEXORA / NEXT GENERATION BROWSER FPS</span><span>NO DOWNLOAD · WEBGL 2</span><span>BUILD 0.11.0</span><span class="legal-links"><a href="/legal-privacy.html" target="_blank" rel="noopener">PRIVACY</a><a href="/legal-terms.html" target="_blank" rel="noopener">COMMUNITY RULES</a></span></footer>
+          <footer class="menu-footer"><span>NEXORA / TARAYICI OYUNU</span><span>İNDİRMEDEN OYNA</span><span>SÜRÜM 0.12.0</span><span class="legal-links"><a href="/legal-privacy.html" target="_blank" rel="noopener">GİZLİLİK</a><a href="/legal-terms.html" target="_blank" rel="noopener">TOPLULUK KURALLARI</a></span></footer>
         </main>
       </div>
       <div class="menu-glow menu-glow-a"></div><div class="menu-glow menu-glow-b"></div>
     </section>
 
-    <section id="create-server-overlay" class="server-modal-overlay is-hidden" aria-label="Create server">
+    <section id="create-server-overlay" class="server-modal-overlay is-hidden" aria-label="Oda kur">
       <form id="create-server-form" class="server-modal">
-        <header><span class="section-kicker">HOST CONTROL / NEW ROOM</span><button id="close-create-server" type="button" aria-label="Close">×</button></header>
-        <h2>OPEN YOUR <em>SERVER.</em></h2>
-        <p>Choose a room name, player capacity and visibility. Your room ID will be shown after creation.</p>
-        <label class="server-form-field"><span>SERVER NAME</span><input id="create-server-name" maxlength="28" value="NEXORA COMMUNITY" required /></label>
-        <div class="server-form-grid"><label class="server-form-field"><span>PLAYER SLOTS</span><select id="create-server-capacity"><option value="2">2 PLAYERS</option><option value="4">4 PLAYERS</option><option value="8">8 PLAYERS</option><option value="12">12 PLAYERS</option><option value="16" selected>16 PLAYERS</option></select></label><label class="server-form-field"><span>VISIBILITY</span><select id="create-server-visibility"><option value="public" selected>PUBLIC · LISTED</option><option value="private">PRIVATE · CODE ONLY</option></select></label></div>
-        <label class="server-form-field"><span>BOT SLOTS · HUMANS TAKE PRIORITY</span><select id="create-server-bots"><option value="-1">AUTO · PUBLIC 1v1 / PRIVATE OFF</option><option value="0">HUMANS ONLY</option><option value="2">FILL TO 2 · 1v1</option><option value="4">FILL TO 4 · 2v2</option></select></label>
+        <header><span class="section-kicker">YENİ ODA</span><button id="close-create-server" type="button" aria-label="Kapat">×</button></header>
+        <h2>ODANI <em>KUR.</em></h2>
+        <p>Oda adını, kapasitesini ve kimlerin katılabileceğini seç. Davet kodunu maç menüsünde bulabilirsin.</p>
+        <label class="server-form-field"><span>ODA ADI</span><input id="create-server-name" maxlength="28" value="NEXORA ODASI" required /></label>
+        <div class="server-form-grid"><label class="server-form-field"><span>KAPASİTE</span><select id="create-server-capacity"><option value="2">2 OYUNCU</option><option value="4">4 OYUNCU</option><option value="8">8 OYUNCU</option><option value="12">12 OYUNCU</option><option value="16" selected>16 OYUNCU</option></select></label><label class="server-form-field"><span>GÖRÜNÜRLÜK</span><select id="create-server-visibility"><option value="public" selected>HERKESE AÇIK</option><option value="private">ÖZEL · KODLA KATIL</option></select></label></div>
+        <label class="server-form-field"><span>BOTLAR · OYUNCULAR ÖNCELİKLİ</span><select id="create-server-bots"><option value="-1">OTOMATİK · ÖZELDE KAPALI</option><option value="0">BOT YOK</option><option value="2">2 KİŞİYE TAMAMLA · 1v1</option><option value="4">4 KİŞİYE TAMAMLA · 2v2</option></select></label>
         <div id="create-server-error" class="server-form-error" role="status"></div>
-        <footer><button id="cancel-create-server" class="secondary-button" type="button">CANCEL</button><button class="primary-button" type="submit">CREATE & DEPLOY <span>↗</span></button></footer>
+        <footer><button id="cancel-create-server" class="secondary-button" type="button">İPTAL</button><button class="primary-button" type="submit">ODAYI KUR <span>↗</span></button></footer>
       </form>
     </section>
 
     <section id="game-hud" class="game-hud is-hidden" aria-live="polite">
-      <header class="hud-top"><div class="hud-brand"><span class="mini-mark">N</span><span>NEXORA</span><small id="hud-mode-label">DUSTLINE-09 / ONLINE</small></div><div class="hud-center"><span class="hud-live-dot"></span><span id="hud-network-label">NETWORK LINK ACTIVE</span></div><div id="room-invite-pill" class="room-invite-pill is-hidden"><small>PARTY INVITE</small><strong id="room-invite-code"></strong><button id="copy-room-invite" type="button">COPY LINK</button></div><div class="hud-stats"><button id="buy-open" class="buy-open-button" type="button" title="Open supply depot during buy phase">BUY <small>B</small></button><div><small>PLAYERS</small><strong id="player-count">1 / 16</strong></div><div><small>FPS</small><strong id="fps-value">—</strong></div><div id="credits-stat" class="credits-stat"><small>CREDITS</small><strong id="credits-value">4,500</strong></div><div class="challenge-clock-block"><small>WAVE / TIME</small><strong id="challenge-clock">W1 · 2:00</strong></div><div id="offline-lives-block" class="offline-lives-block"><small>LIVES</small><strong id="training-lives">3</strong></div></div></header>
+      <header class="hud-top"><div class="hud-brand"><span class="mini-mark">N</span><span>NEXORA</span><small id="hud-mode-label">DUSTLINE-09 / ÇEVRİMİÇİ</small></div><div class="hud-center"><span class="hud-live-dot"></span><span id="hud-network-label">BAĞLANTI AKTİF</span></div><div id="room-invite-pill" class="room-invite-pill is-hidden"><small>DAVET KODU</small><strong id="room-invite-code"></strong><button id="copy-room-invite" type="button">BAĞLANTIYI KOPYALA</button></div><div class="hud-stats"><button id="buy-open" class="buy-open-button" type="button" title="Tur başında marketi aç">SATIN AL <small>B</small></button><div><small>OYUNCU</small><strong id="player-count">1 / 16</strong></div><div><small>FPS</small><strong id="fps-value">—</strong></div><div id="credits-stat" class="credits-stat"><small>KREDİ</small><strong id="credits-value">4,500</strong></div><div class="challenge-clock-block"><small>DALGA / SÜRE</small><strong id="challenge-clock">D1 · 2:00</strong></div><div id="offline-lives-block" class="offline-lives-block"><small>CAN</small><strong id="training-lives">3</strong></div></div></header>
       <div id="match-panel" class="match-panel is-hidden">
-        <div class="match-scoreline"><span class="match-team ember-team" id="ember-team-label">EMBER <b id="ember-round-score">0</b></span><span class="match-round-label" id="match-round-label">ROUND 01</span><span class="match-team tide-team" id="tide-team-label"><b id="tide-round-score">0</b> TIDE</span></div>
+        <div class="match-scoreline"><span class="match-team ember-team" id="ember-team-label">EMBER <b id="ember-round-score">0</b></span><span class="match-round-label" id="match-round-label">TUR 01</span><span class="match-team tide-team" id="tide-team-label"><b id="tide-round-score">0</b> TIDE</span></div>
         <div class="relay-track"><i id="relay-ember-fill"></i><i id="relay-tide-fill"></i><b></b></div>
-        <div class="match-footline"><span id="match-phase-label">WAITING FOR RIVAL</span><strong id="match-time-label">--:--</strong></div>
+        <div class="match-footline"><span id="match-phase-label">RAKİP BEKLENİYOR</span><strong id="match-time-label">--:--</strong></div>
       </div>
-      <section id="buy-overlay" class="buy-overlay is-hidden" aria-label="Supply depot">
-        <header class="buy-heading"><div><span>SUPPLY DEPOT / PRE-ROUND</span><strong>BUILD YOUR <em>LOADOUT.</em></strong></div><button id="buy-close" type="button" aria-label="Close supply depot">×</button></header>
-        <div class="buy-creditline"><span>AVAILABLE CREDITS</span><strong id="buy-credits">4,500 CR</strong><small id="buy-state-label">ONE PURCHASE PER ROUND</small></div>
+      <section id="buy-overlay" class="buy-overlay is-hidden" aria-label="Market">
+        <header class="buy-heading"><div><span>TUR ÖNCESİ MARKET</span><strong>SİLAHINI <em>SEÇ.</em></strong></div><button id="buy-close" type="button" aria-label="Marketi kapat">×</button></header>
+        <div class="buy-creditline"><span>BAKİYE</span><strong id="buy-credits">4,500 CR</strong><small id="buy-state-label">TUR BAŞINA BİR SİLAH</small></div>
         <div class="supply-grid">${supplyCards}</div>
-        <footer class="buy-footer"><span>PULSAR IS YOUR FREE STARTING SYSTEM</span><button id="buy-deploy" type="button">CLOSE / DEPLOY ↗</button></footer>
+        <footer class="buy-footer"><span>PULSAR ÜCRETSİZDİR</span><button id="buy-deploy" type="button">KAPAT ↗</button></footer>
       </section>
-      <div id="damage-flash" class="damage-flash"></div><div id="reticle" class="reticle"><span></span><i></i></div><div id="scope-overlay" class="scope-overlay"><div></div><span>SPECTER / FOCUS</span></div>
-      <div class="combat-hud"><div class="weapon-readout"><small>ACTIVE SYSTEM</small><strong id="weapon-name">PULSAR</strong><span id="weapon-role">BALANCED PULSE CARBINE</span></div><div class="ammo-readout"><strong id="ammo-value">30</strong><span id="reserve-value">/ 120</span><small id="reload-state"></small></div><div class="health-readout"><div><span>VITALS</span><strong id="health-value">100</strong></div><div class="health-track"><i id="health-fill"></i></div></div><div class="score-readout"><span><small>KILLS / HITS</small><strong id="kills-value">0</strong></span><span><small>SCORE</small><strong id="score-value">0</strong></span></div></div>
-      <div class="hud-bottom-left"><div class="status-chip"><span class="status-chip-dot"></span><span id="hud-session-status">LIVE ARENA SESSION</span></div><div class="location-label">DUSTLINE <strong>09</strong><small> · MID CONTROL</small></div></div>
-      <div class="hud-bottom-right"><span>W A S D <small>MOVE</small></span><span>MOUSE <small>LOOK</small></span><span>SPACE <small>JUMP</small></span><span>SHIFT <small>DASH</small></span><span>TAB <small>SCORE</small></span></div>
+      <div id="damage-flash" class="damage-flash"></div><div id="reticle" class="reticle"><span></span><i></i></div><div id="scope-overlay" class="scope-overlay"><div></div><span>SPECTER / ODAK</span></div>
+      <div class="combat-hud"><div class="weapon-readout"><small>AKTİF SİLAH</small><strong id="weapon-name">PULSAR</strong><span id="weapon-role">DENGELİ ENERJİ ATIMI</span></div><div class="ammo-readout"><strong id="ammo-value">30</strong><span id="reserve-value">/ 120</span><small id="reload-state"></small></div><div class="health-readout"><div><span>CAN</span><strong id="health-value">100</strong></div><div class="health-track"><i id="health-fill"></i></div></div><div class="score-readout"><span><small>ELEME / İSABET</small><strong id="kills-value">0</strong></span><span><small>PUAN</small><strong id="score-value">0</strong></span></div></div>
+      <div class="hud-bottom-left"><div class="status-chip"><span class="status-chip-dot"></span><span id="hud-session-status">MAÇ SÜRÜYOR</span></div><div class="location-label">DUSTLINE <strong>09</strong><small> · MERKEZ</small></div></div>
+      <div class="hud-bottom-right"><span>W A S D <small>HAREKET</small></span><span>FARE <small>BAKIŞ</small></span><span>BOŞLUK <small>ZIPLA</small></span><span>SHIFT <small>ATIL</small></span><span>TAB <small>PUAN</small></span></div>
       <div id="kill-feed" class="kill-feed"></div>
-      <div id="combo-banner" class="combo-banner"><strong id="combo-value">2×</strong><span>STREAK</span></div>
+      <div id="combo-banner" class="combo-banner"><strong id="combo-value">2×</strong><span>SERİ</span></div>
     </section>
 
-    <section id="pause-overlay" class="screen-overlay is-hidden"><div class="pause-panel"><div class="menu-eyebrow"><span class="status-dot"></span> SESSION PAUSED</div><h2>TAKE A<br /><em>BREATHER.</em></h2><p id="pause-description">Your session is paused locally. The multiplayer room remains active.</p><button id="resume-button" class="primary-button" type="button"><span>RESUME SESSION</span><span class="button-arrow">↗</span></button><button id="leave-button" class="secondary-button" type="button">LEAVE ARENA</button></div></section>
-    <section id="scoreboard-overlay" class="scoreboard-overlay is-hidden"><div class="scoreboard-panel"><div class="scoreboard-heading"><span class="section-kicker">DUSTLINE-09 / LIVE</span><strong>FIELD <em>RANKING</em></strong><small>TAB TO CLOSE</small></div><div class="scoreboard-columns"><span>TEAM</span><span>PILOT</span><span>ELIMS</span><span>SCORE</span></div><div id="scoreboard-list" class="scoreboard-list"></div></div></section>
-    <section id="challenge-result" class="challenge-result is-hidden"><div class="challenge-result-card"><span class="section-kicker">BOT SKIRMISH / COMPLETE</span><h2>RUN <em>COMPLETE.</em></h2><div class="result-score" id="result-score">0</div><div class="result-stats"><span><small>HITS</small><b id="result-hits">0</b></span><span><small>ELIMS</small><b id="result-kills">0</b></span><span><small>ACCURACY</small><b id="result-accuracy">0%</b></span><span><small>PERSONAL BEST</small><b id="result-best">0</b></span></div><button id="retry-training-button" class="primary-button" type="button"><span>RUN IT BACK</span><span class="button-arrow">↻</span></button><button id="result-menu-button" class="secondary-button" type="button">RETURN TO MENU</button></div></section>
+    <section id="pause-overlay" class="screen-overlay is-hidden"><div class="pause-panel"><div class="menu-eyebrow"><span class="status-dot"></span> MAÇ MENÜSÜ</div><h2>KISA BİR<br /><em>MOLA.</em></h2><p id="pause-description">Çevrimiçi maç devam ediyor.</p><div id="pause-stats"></div><div class="touch-guide"><strong>DOKUNMATİK KONTROLLER</strong><br>Solda sürükle ve hareket et. Çift dokunarak atıl. Sağda sürükle ve bak. Ateş için dokun veya basılı tut. Zıplamak için sağda yukarı kaydır.<br>Sol üst menü · Sağ üst ilk 10 saniye market, sonra silah değişimi · Alt orta silah değişimi · Hemen sağı dolum</div><button id="clean-switch" type="button"></button><button id="pause-copy" type="button">ODAYI PAYLAŞ</button><button id="resume-button" class="primary-button" type="button"><span>DEVAM ET</span><span class="button-arrow">↗</span></button><button id="leave-button" class="secondary-button" type="button">MAÇTAN ÇIK</button></div></section>
+    <section id="scoreboard-overlay" class="scoreboard-overlay is-hidden"><div class="scoreboard-panel"><div class="scoreboard-heading"><span class="section-kicker">DUSTLINE-09 / LIVE</span><strong>MAÇ <em>SIRALAMASI</em></strong><small>TAB İLE KAPAT</small></div><div class="scoreboard-columns"><span>TAKIM</span><span>OYUNCU</span><span>ELEME</span><span>PUAN</span></div><div id="scoreboard-list" class="scoreboard-list"></div></div></section>
+    <section id="challenge-result" class="challenge-result is-hidden"><div class="challenge-result-card"><span class="section-kicker">BOT MAÇI / BİTTİ</span><h2>MAÇ <em>BİTTİ.</em></h2><div class="result-score" id="result-score">0</div><div class="result-stats"><span><small>İSABET</small><b id="result-hits">0</b></span><span><small>ELEME</small><b id="result-kills">0</b></span><span><small>İSABET ORANI</small><b id="result-accuracy">0%</b></span><span><small>REKORUN</small><b id="result-best">0</b></span></div><button id="retry-training-button" class="primary-button" type="button"><span>TEKRAR OYNA</span><span class="button-arrow">↻</span></button><button id="result-menu-button" class="secondary-button" type="button">MENÜYE DÖN</button></div></section>
     <div id="toast" class="toast" role="status"></div>
 
-    <div id="touch-controls" class="touch-controls"><div id="move-stick" class="move-stick" aria-label="Movement joystick"><div class="stick-ring"></div><div id="stick-knob" class="stick-knob"></div></div><div class="touch-hint">DRAG TO LOOK</div><button id="jump-button" class="jump-button" type="button">JUMP</button><button id="dash-button" class="dash-button" type="button">DASH</button><button id="fire-button" class="fire-button" type="button">FIRE</button><button id="reload-button" class="reload-button" type="button">RELOAD</button><button id="weapon-button" class="weapon-button" type="button">NEXT</button></div>
+    <div id="touch-controls" class="touch-controls"><button type="button" id="pause-touch">MENÜ</button><div id="move-stick" class="move-stick" aria-label="Hareket çubuğu"><div class="stick-ring"></div><div id="stick-knob" class="stick-knob"></div></div><div class="touch-hint">BAKMAK İÇİN SÜRÜKLE</div><button id="jump-button" class="jump-button" type="button">ZIPLA</button><button id="dash-button" class="dash-button" type="button">ATIL</button><button id="fire-button" class="fire-button" type="button">ATEŞ</button><button id="reload-button" class="reload-button" type="button">DOLDUR</button><button id="weapon-button" class="weapon-button" type="button">DEĞİŞTİR</button></div>
   `;
 
   const byId = <T extends HTMLElement>(id: string): T => {
@@ -317,10 +317,11 @@ export function mountUI(root: HTMLElement): GameUI {
   let pilotProfile = getPilotProfile();
 
   const selectPage = (page: string): void => {
+    menu.scrollTop=0;
     for (const button of navButtons) button.classList.toggle('is-active', button.dataset.page === page);
     for (const section of pages) section.classList.toggle('is-active', section.dataset.pageContent === page);
     const title = root.querySelector<HTMLElement>('#topbar-page-title');
-    if (title) title.textContent = ({ home: 'COMMAND DECK', play: 'DEPLOYMENT', servers: 'SERVER BROWSER', armory: 'ARMORY', profile: 'PILOT RECORD', settings: 'SYSTEM CONFIG' } as Record<string, string>)[page] || 'NEXORA';
+    if (title) title.textContent = ({ home: 'ANA MENÜ', play: 'OYUN MODLARI', servers: 'SUNUCU LİSTESİ', armory: 'CEPHANELİK', profile: 'OYUNCU KAYDI', settings: 'AYARLAR' } as Record<string, string>)[page] || 'NEXORA';
   };
 
   const openServerBrowser = (): void => {
@@ -344,7 +345,7 @@ export function mountUI(root: HTMLElement): GameUI {
     const maxPlayers = Number(byId<HTMLSelectElement>('create-server-capacity').value);
     const visibility = byId<HTMLSelectElement>('create-server-visibility').value === 'private' ? 'private' : 'public';
     if (!serverName) {
-      byId<HTMLElement>('create-server-error').textContent = 'Enter a server name first.';
+      byId<HTMLElement>('create-server-error').textContent = 'Önce bir oda adı gir.';
       return;
     }
     byId<HTMLElement>('create-server-error').textContent = '';
@@ -364,24 +365,24 @@ export function mountUI(root: HTMLElement): GameUI {
     const roomId = target?.dataset.joinRoom;
     if (roomId) joinServerCallback?.(roomId);
   });
-  byId<HTMLButtonElement>('copy-room-invite').addEventListener('click', () => {
+  for (const id of ['copy-room-invite','pause-copy']) byId<HTMLButtonElement>(id).addEventListener('click', () => {
     const roomId = byId<HTMLElement>('room-invite-code').textContent || '';
     if (!roomId) return;
     const invite = new URL(window.location.href);
     invite.searchParams.set('join', roomId);
     invite.hash = '';
-    const button = byId<HTMLButtonElement>('copy-room-invite');
+    const button = byId<HTMLButtonElement>(id);
     if (navigator.share) {
-      void navigator.share({ title: 'Join my NEXORA room', text: `Join my NEXORA room: ${roomId}`, url: invite.toString() })
-        .then(() => { button.textContent = 'SHARED'; })
-        .catch((error: unknown) => { if (!(error instanceof DOMException && error.name === 'AbortError')) button.textContent = 'COPY LINK'; });
+      void navigator.share({ title: 'NEXORA odama katıl', text: `NEXORA odama katıl · ${roomId}`, url: invite.toString() })
+        .then(() => { button.textContent = 'PAYLAŞILDI'; })
+        .catch((error: unknown) => { if (!(error instanceof DOMException && error.name === 'AbortError')) button.textContent = 'BAĞLANTIYI KOPYALA'; });
       return;
     }
-    if (!navigator.clipboard?.writeText) { button.textContent = 'COPY FAILED'; return; }
+    if (!navigator.clipboard?.writeText) { button.textContent = 'KOPYALANAMADI'; return; }
     void navigator.clipboard.writeText(invite.toString()).then(() => {
-      button.textContent = 'LINK COPIED';
+      button.textContent = 'KOPYALANDI';
     }).catch(() => {
-      button.textContent = 'COPY FAILED';
+      button.textContent = 'KOPYALANAMADI';
     });
   });
   root.querySelectorAll<HTMLButtonElement>('[data-server-filter]').forEach((button) => button.addEventListener('click', () => {
@@ -405,7 +406,7 @@ export function mountUI(root: HTMLElement): GameUI {
     const list = byId<HTMLElement>('server-list');
     const query = byId<HTMLInputElement>('server-search').value.trim().toLowerCase();
     const filtered = rooms.filter((room) => {
-      const title = String(room.metadata.serverName || 'NEXORA ROOM').toLowerCase();
+      const title = String(room.metadata.serverName || 'NEXORA ODASI').toLowerCase();
       const phase = String(room.metadata.phase || 'waiting');
       const isLive = phase === 'live' || phase === 'round-end' || phase === 'match-end';
       const matchesFilter = activeServerFilter === 'all' || (activeServerFilter === 'waiting' ? !isLive : isLive);
@@ -415,29 +416,29 @@ export function mountUI(root: HTMLElement): GameUI {
     if (filtered.length === 0) {
       const empty = document.createElement('div');
       empty.className = 'server-empty';
-      const title = document.createElement('b'); title.textContent = rooms.length ? 'NO MATCHING SERVERS' : 'NO PUBLIC SERVERS YET';
-      const detail = document.createElement('span'); detail.textContent = rooms.length ? 'Try another search or create your own room.' : 'Create a public room and it will appear here automatically.';
+      const title = document.createElement('b'); title.textContent = rooms.length ? 'EŞLEŞEN ODA YOK' : 'AÇIK ODA YOK';
+      const detail = document.createElement('span'); detail.textContent = rooms.length ? 'Başka bir ad ara veya oda kur.' : 'Herkese açık bir oda kurduğunda burada görünür.';
       empty.append(title, detail); list.append(empty); return;
     }
     for (const room of filtered) {
       const row = document.createElement('article'); row.className = `server-row${room.locked || room.clients >= room.maxClients ? ' is-full' : ''}`;
       const identity = document.createElement('div'); identity.className = 'server-identity';
-      const serverName = document.createElement('strong'); serverName.textContent = String(room.metadata.serverName || 'NEXORA ROOM');
+      const serverName = document.createElement('strong'); serverName.textContent = String(room.metadata.serverName || 'NEXORA ODASI');
       const serverMap = document.createElement('small'); serverMap.textContent = `${String(room.metadata.mapName || 'DUSTLINE-09')} · ${room.roomId.slice(0, 8).toUpperCase()}`;
       if (room.metadata.botCount) serverMap.textContent += ' · ' + room.metadata.botCount + ' BOT';
       identity.append(serverName, serverMap);
-      const mode = document.createElement('span'); mode.className = 'server-mode'; mode.textContent = String(room.metadata.gameModeLabel || 'RELAY CLASH');
+      const mode = document.createElement('span'); mode.className = 'server-mode'; mode.textContent = String(room.metadata.gameModeLabel || 'MERKEZ SAVAŞI');
       const players = document.createElement('span'); players.className = 'server-players'; players.textContent = `${room.clients} / ${room.maxClients}`;
       const statusLabel = document.createElement('span'); statusLabel.className = 'server-state';
       const phase = String(room.metadata.phase || 'waiting');
       const isFull = room.locked || room.clients >= room.maxClients;
-      const phaseLabel = phase === 'live' ? 'IN MATCH'
-        : phase === 'warmup' ? 'BUY PHASE'
-          : phase === 'round-end' ? 'INTERMISSION'
-            : phase === 'match-end' ? 'RESULTS' : 'WAITING';
-      statusLabel.textContent = isFull ? 'FULL' : phaseLabel;
+      const phaseLabel = phase === 'live' ? 'MAÇTA'
+        : phase === 'warmup' ? 'ALIŞVERİŞ'
+          : phase === 'round-end' ? 'ARA'
+            : phase === 'match-end' ? 'SONUÇLAR' : 'BEKLEMEDE';
+      statusLabel.textContent = isFull ? 'DOLU' : phaseLabel;
       const join = document.createElement('button'); join.type = 'button'; join.className = 'server-join-button'; join.dataset.joinRoom = room.roomId;
-      join.textContent = isFull ? 'FULL' : 'JOIN ↗';
+      join.textContent = isFull ? 'DOLU' : 'KATIL ↗';
       join.disabled = room.locked || room.clients >= room.maxClients;
       row.append(identity, mode, players, statusLabel, join); list.append(row);
     }
@@ -454,13 +455,13 @@ export function mountUI(root: HTMLElement): GameUI {
     byId<HTMLElement>('rail-pilot-avatar').dataset.emblem = pilotProfile.emblem;
     byId<HTMLElement>('profile-card').dataset.emblem = pilotProfile.emblem;
     byId<HTMLElement>('profile-emblem').dataset.emblem = pilotProfile.emblem;
-    byId<HTMLElement>('rail-pilot-level').textContent = `${level.rank} · LVL ${String(level.level).padStart(2, '0')}`;
-    byId<HTMLElement>('profile-rank').textContent = `${level.rank} · LVL ${String(level.level).padStart(2, '0')}`;
+    byId<HTMLElement>('rail-pilot-level').textContent = `${level.rank} · SV ${String(level.level).padStart(2, '0')}`;
+    byId<HTMLElement>('profile-rank').textContent = `${level.rank} · SV ${String(level.level).padStart(2, '0')}`;
     byId<HTMLElement>('profile-level').textContent = String(level.level).padStart(2, '0');
     byId<HTMLElement>('profile-xp-label').textContent = `${level.currentXp} / ${level.nextLevelXp} XP`;
     byId<HTMLElement>('profile-xp-fill').style.width = `${Math.round(level.progress * 100)}%`;
     byId<HTMLElement>('profile-best').textContent = String(pilotProfile.bestScore);
-    byId<HTMLElement>('profile-best-inline').textContent = `${pilotProfile.bestScore} POINTS`;
+    byId<HTMLElement>('profile-best-inline').textContent = `${pilotProfile.bestScore} PUAN`;
     byId<HTMLElement>('profile-hits').textContent = String(pilotProfile.totalHits);
     byId<HTMLElement>('profile-trials').textContent = String(pilotProfile.skirmishes);
     byId<HTMLElement>('profile-accuracy').textContent = pilotProfile.lastAccuracy;
@@ -480,7 +481,7 @@ export function mountUI(root: HTMLElement): GameUI {
       const fill = document.createElement('i'); fill.style.width = `${Math.min(100, mission.progress / mission.target * 100)}%`; meter.append(fill);
       const footer = document.createElement('div'); footer.className = 'daily-mission-footer';
       const reward = document.createElement('span'); reward.textContent = `+${mission.rewardXp} XP`;
-      const status = document.createElement('b'); status.textContent = mission.completed ? 'CLAIMED' : 'IN PROGRESS';
+      const status = document.createElement('b'); status.textContent = mission.completed ? 'ALINDI' : 'SÜRÜYOR';
       footer.append(reward, status);
       card.append(heading, meter, footer); missionList.append(card);
     }
@@ -490,26 +491,26 @@ export function mountUI(root: HTMLElement): GameUI {
     const status = byId<HTMLElement>('callsign-save-status');
     const feedback = byId<HTMLElement>('profile-save-feedback');
     if (!updated) {
-      status.textContent = 'USE 3–16 CHARACTERS';
+      status.textContent = '3–16 KARAKTER GİR';
       status.dataset.state = 'error';
-      feedback.textContent = 'CALLSIGN MUST BE 3–16 CHARACTERS';
+      feedback.textContent = 'OYUNCU ADI 3–16 KARAKTER OLMALI';
       feedback.dataset.state = 'error';
       return false;
     }
     pilotProfile = updated;
-    status.textContent = 'SAVED · NEXT DEPLOYMENT';
+    status.textContent = 'KAYDEDİLDİ';
     status.dataset.state = 'success';
-    feedback.textContent = 'CALLSIGN SAVED · USED ON NEXT DEPLOYMENT';
+    feedback.textContent = 'OYUNCU ADI KAYDEDİLDİ';
     feedback.dataset.state = 'success';
     renderPilotProfile();
     return true;
   };
   const nameField = byId<HTMLInputElement>('pilot-name');
   nameField.addEventListener('input', () => {
-    const preview = nameField.value.trim().slice(0, 16) || 'PILOT';
+    const preview = nameField.value.trim().slice(0, 16) || 'OYUNCU';
     byId<HTMLElement>('rail-pilot-name').textContent = preview.toUpperCase();
     byId<HTMLElement>('profile-name').textContent = preview.toUpperCase();
-    byId<HTMLElement>('callsign-save-status').textContent = 'UNSAVED';
+    byId<HTMLElement>('callsign-save-status').textContent = 'KAYDEDİLMEDİ';
     byId<HTMLElement>('callsign-save-status').dataset.state = 'pending';
   });
   nameField.addEventListener('keydown', (event) => { if (event.key === 'Enter') { event.preventDefault(); persistProfileFromFields(); } });
@@ -518,7 +519,7 @@ export function mountUI(root: HTMLElement): GameUI {
     const value = button.dataset.emblem;
     if (value !== 'cyan' && value !== 'amber' && value !== 'mint' && value !== 'violet') return;
     pilotProfile = updatePilotEmblem(value as PilotEmblem);
-    byId<HTMLElement>('profile-save-feedback').textContent = 'PROFILE EMBLEM SAVED ON THIS BROWSER';
+    byId<HTMLElement>('profile-save-feedback').textContent = 'AMBLEM KAYDEDİLDİ';
     byId<HTMLElement>('profile-save-feedback').dataset.state = 'success';
     renderPilotProfile();
   }));
@@ -528,7 +529,7 @@ export function mountUI(root: HTMLElement): GameUI {
     for (const button of weaponButtons) button.classList.toggle('is-selected', button.dataset.weapon === weaponId);
     const weapon = getWeaponDefinition(weaponId);
     if (!weapon) return;
-    byId<HTMLElement>('armory-selected-name').textContent = `${weapon.name} PREVIEW`;
+    byId<HTMLElement>('armory-selected-name').textContent = `${weapon.name} ÖNİZLEME`;
     byId<HTMLElement>('overview-weapon').textContent = weapon.name;
     byId<HTMLElement>('overview-weapon-role').textContent = weapon.role;
     if (notify) weaponChosenCallback?.(weaponId);
@@ -605,7 +606,7 @@ export function mountUI(root: HTMLElement): GameUI {
       byId<HTMLElement>('room-invite-code').textContent = roomId;
       pill.classList.toggle('is-hidden', !roomId);
       if (roomId) byId<HTMLElement>('create-server-overlay').classList.add('is-hidden');
-      byId<HTMLButtonElement>('copy-room-invite').textContent = 'COPY LINK';
+      byId<HTMLButtonElement>('copy-room-invite').textContent = 'BAĞLANTIYI KOPYALA';
     },
     setCreateServerBusy(busy, message = '') {
       const submit = byId<HTMLFormElement>('create-server-form').querySelector<HTMLButtonElement>('button[type="submit"]');
@@ -630,7 +631,7 @@ export function mountUI(root: HTMLElement): GameUI {
       byId<HTMLElement>('weapon-role').textContent = stats.weaponName.split(' // ')[1] || '';
       byId<HTMLElement>('ammo-value').textContent = stats.isReloading ? '—' : String(stats.ammoInMagazine);
       byId<HTMLElement>('reserve-value').textContent = `/ ${stats.reserveAmmo}`;
-      byId<HTMLElement>('reload-state').textContent = stats.isReloading ? 'RECHARGING' : stats.isRespawning ? 'REDEPLOYING' : '';
+      byId<HTMLElement>('reload-state').textContent = stats.isReloading ? 'DOLUYOR' : stats.isRespawning ? 'YENİDEN DOĞUYORSUN' : '';
       byId<HTMLElement>('health-value').textContent = String(Math.max(0, stats.health));
       byId<HTMLElement>('health-fill').style.width = `${Math.max(0, Math.min(100, stats.health))}%`;
       byId<HTMLElement>('kills-value').textContent = String(stats.kills);
@@ -643,9 +644,9 @@ export function mountUI(root: HTMLElement): GameUI {
     setEconomyState(nextCredits, purchased) {
       credits = Math.max(0, nextCredits);
       hasPurchased = purchased;
-      byId<HTMLElement>('credits-value').textContent = Math.floor(credits).toLocaleString('en-US');
-      byId<HTMLElement>('buy-credits').textContent = `${Math.floor(credits).toLocaleString('en-US')} CR`;
-      byId<HTMLElement>('buy-state-label').textContent = hasPurchased ? 'SUPPLY PURCHASED · ONE PER ROUND' : 'ONE PURCHASE PER ROUND';
+      byId<HTMLElement>('credits-value').textContent = Math.floor(credits).toLocaleString('tr-TR');
+      byId<HTMLElement>('buy-credits').textContent = `${Math.floor(credits).toLocaleString('tr-TR')} CR`;
+      byId<HTMLElement>('buy-state-label').textContent = hasPurchased ? 'SATIN ALINDI' : 'TUR BAŞINA BİR SİLAH';
       root.querySelectorAll<HTMLButtonElement>('[data-buy-weapon]').forEach((button) => {
         const id = button.dataset.buyWeapon as WeaponId | undefined;
         const price = id ? WEAPON_PRICES[id] : Number.POSITIVE_INFINITY;
@@ -691,13 +692,13 @@ export function mountUI(root: HTMLElement): GameUI {
         const score = document.createElement('b'); score.textContent = String(entry.score);
         row.append(team, name, kills, score); list.append(row);
       });
-      if (sorted.length === 0) list.textContent = 'No pilots in the field yet.';
+      if (sorted.length === 0) list.textContent = 'Henüz oyuncu yok.';
     },
     showLeaderboard(visible) { byId<HTMLElement>('scoreboard-overlay').classList.toggle('is-hidden', !visible); },
     setLocalTeam(team) {
       localTeam = team;
       const label = byId<HTMLElement>('hud-session-status');
-      label.textContent = team ? `LIVE RELAY CLASH · ${team}` : 'LIVE RELAY CLASH';
+      label.textContent = team ? `MERKEZ SAVAŞI · ${team}` : 'MERKEZ SAVAŞI';
       byId<HTMLElement>('match-panel').classList.toggle('is-ember', team === 'EMBER');
       byId<HTMLElement>('match-panel').classList.toggle('is-tide', team === 'TIDE');
     },
@@ -716,17 +717,17 @@ export function mountUI(root: HTMLElement): GameUI {
       panel.classList.toggle('is-hidden', localMode);
       byId<HTMLElement>('ember-round-score').textContent = String(match.emberRounds);
       byId<HTMLElement>('tide-round-score').textContent = String(match.tideRounds);
-      byId<HTMLElement>('match-round-label').textContent = `ROUND ${String(Math.max(1, match.roundNumber)).padStart(2, '0')} / 09`;
+      byId<HTMLElement>('match-round-label').textContent = `TUR ${String(Math.max(1, match.roundNumber)).padStart(2, '0')} / 09`;
       const seconds = Math.max(0, Math.ceil(match.remainingMs / 1000));
       byId<HTMLElement>('match-time-label').textContent = `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
       const phaseLabels: Record<string, string> = {
-        waiting: 'WAITING FOR RIVAL',
-        warmup: 'BUY PHASE · PRESS B',
-        live: Math.abs(match.relayProgress) < 0.03 ? 'RELAY CONTESTED' : match.relayProgress > 0 ? 'EMBER HAS CONTROL' : 'TIDE HAS CONTROL',
-        'round-end': match.winningTeam ? `${match.winningTeam} TAKES THE ROUND` : 'ROUND DRAW',
-        'match-end': match.winningTeam ? `${match.winningTeam} WINS THE MATCH` : 'MATCH COMPLETE',
+        waiting: 'RAKİP BEKLENİYOR',
+        warmup: document.body.classList.contains('touch-game') ? 'MARKET · SAĞ ÜST' : 'ALIŞVERİŞ · B TUŞU',
+        live: Math.abs(match.relayProgress) < 0.03 ? 'MÜCADELE SÜRÜYOR' : match.relayProgress > 0 ? 'MERKEZ EMBER’DA' : 'MERKEZ TIDE’DA',
+        'round-end': match.winningTeam ? `${match.winningTeam} TURU KAZANDI` : 'BERABERE',
+        'match-end': match.winningTeam ? `${match.winningTeam} MAÇI KAZANDI` : 'MAÇ BİTTİ',
       };
-      byId<HTMLElement>('match-phase-label').textContent = phaseLabels[match.phase] ?? 'RELAY CLASH';
+      byId<HTMLElement>('match-phase-label').textContent = phaseLabels[match.phase] ?? 'MERKEZ SAVAŞI';
       const emberFill = byId<HTMLElement>('relay-ember-fill');
       const tideFill = byId<HTMLElement>('relay-tide-fill');
       const progress = Math.min(1, Math.abs(match.relayProgress));
@@ -738,7 +739,7 @@ export function mountUI(root: HTMLElement): GameUI {
       const clock = byId<HTMLElement>('challenge-clock');
       const safeSeconds = Math.max(0, Math.ceil(seconds));
       const formatted = `${String(Math.floor(safeSeconds / 60)).padStart(1, '0')}:${String(safeSeconds % 60).padStart(2, '0')}`;
-      clock.textContent = `W${Math.max(1, wave)} · ${formatted}`;
+      clock.textContent = `D${Math.max(1, wave)} · ${formatted}`;
       clock.classList.toggle('is-urgent', seconds <= 10);
     },
     setTrainingLives(lives) {
@@ -767,19 +768,20 @@ export function mountUI(root: HTMLElement): GameUI {
     showChallengeResult(visible) { byId<HTMLElement>('challenge-result').classList.toggle('is-hidden', !visible); },
     setModeLabel(label) {
       byId<HTMLElement>('hud-mode-label').textContent = label;
-      localMode = label.includes('SKIRMISH') || label.includes('PRACTICE');
+      localMode = label.includes('BOT MAÇI') || label.includes('PRACTICE');
       byId<HTMLElement>('match-panel').classList.toggle('is-hidden', localMode);
       byId<HTMLButtonElement>('buy-open').disabled = localMode || matchPhase !== 'warmup';
       byId<HTMLButtonElement>('buy-open').classList.toggle('is-hidden', localMode);
       byId<HTMLElement>('credits-stat').classList.toggle('is-hidden', localMode);
+      byId<HTMLButtonElement>('pause-copy').hidden = localMode;
       byId<HTMLElement>('pause-description').textContent = localMode
-        ? 'Offline skirmish paused. Resume to continue the current wave.'
-        : 'Your session is paused locally. The multiplayer room remains active.';
+        ? 'Bot maçı duraklatıldı. Kaldığın yerden devam edebilirsin.'
+        : 'Çevrimiçi maç devam ediyor.';
       if (localMode) { buyMenuOpen = false; byId<HTMLElement>('buy-overlay').classList.add('is-hidden'); }
-      const isSkirmish = label.includes('SKIRMISH');
-      byId<HTMLElement>('player-count').textContent = isSkirmish ? 'SOLO' : lastPlayerCount;
-      byId<HTMLElement>('hud-session-status').textContent = isSkirmish ? 'OFFLINE BOT SKIRMISH' : label.includes('PRACTICE') ? 'LOCAL PRACTICE' : 'LIVE RELAY CLASH';
-      byId<HTMLElement>('hud-network-label').textContent = isSkirmish ? 'SENTINEL AI · FOUR WAVES' : label.includes('PRACTICE') ? 'TRAINING RANGE ACTIVE' : 'EMBER VS TIDE · LIVE ROUND';
+      const isSkirmish = label.includes('BOT MAÇI');
+      byId<HTMLElement>('player-count').textContent = isSkirmish ? 'TEKLİ' : lastPlayerCount;
+      byId<HTMLElement>('hud-session-status').textContent = isSkirmish ? 'ÇEVRİMDIŞI BOT MAÇI' : label.includes('PRACTICE') ? 'ANTRENMAN' : 'MERKEZ SAVAŞI';
+      byId<HTMLElement>('hud-network-label').textContent = isSkirmish ? 'BOTLAR · DÖRT DALGA' : label.includes('PRACTICE') ? 'ANTRENMAN AKTİF' : 'EMBER VE TIDE · TUR SÜRÜYOR';
       byId<HTMLElement>('challenge-clock').parentElement?.classList.toggle('is-visible', localMode);
       byId<HTMLElement>('offline-lives-block').classList.toggle('is-visible', isSkirmish);
     },
@@ -806,7 +808,7 @@ export function mountUI(root: HTMLElement): GameUI {
     showFatal(message) {
       fatal.textContent = message;
       fatal.hidden = false;
-      status.textContent = 'CLIENT COMPATIBILITY CHECK FAILED';
+      status.textContent = 'UYUMLULUK SORUNU';
       status.dataset.state = 'error';
       byId<HTMLButtonElement>('play-button').disabled = true;
       byId<HTMLButtonElement>('training-button').disabled = true;

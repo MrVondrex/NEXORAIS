@@ -645,3 +645,123 @@ h1 em, h2 em { color: var(--cyan); font-style: normal; }
   .game-hud .room-invite-pill { top:150px; }
   .game-hud .kill-feed { top:192px; }
 }
+
+/* Yatay oyun ve görünmez dokunmatik alanlar */
+#app {height:100dvh}
+body.sideways #app {position:absolute;top:0;left:100%;transform-origin:0 0;transform:rotate(90deg);width:100vh;height:100vw;width:100dvh;height:100dvw}
+body.clean-game .session-active #game-hud > :not(#buy-overlay),
+body.clean-game .session-active :is(#touch-controls,#toast),
+body:not(.touch-game) :is(#touch-controls,.touch-guide,.touch-tip),
+.session-active:has(#pause-overlay:not(.is-hidden), #buy-overlay:not(.is-hidden), #challenge-result:not(.is-hidden)) #touch-controls {display:none!important}
+body.lite * {backdrop-filter:none!important;animation:none!important;transition:none!important}
+#clean-mode {width:26px;height:26px;flex:none;accent-color:#80d8bd}
+#pause-touch {top:8px;left:max(10px,env(safe-area-inset-left));width:58px;height:43px;border-radius:9px}
+#pause-overlay {z-index:100;padding:10px;grid-template-rows:minmax(0,1fr)}
+.pause-panel,.server-modal,.challenge-result-card {max-height:100%;overflow:auto;overscroll-behavior:contain}
+.pause-panel button {width:100%;min-height:42px;margin:4px 0}
+#pause-stats,.touch-tip {font:600 12px/1.5 system-ui;color:#a0e0cb;margin:10px 0}
+.touch-guide {font:12px/1.5 system-ui;color:#c5d8d5;padding:10px 0}
+.touch-guide strong {color:#eac18b}
+#clean-switch,#pause-copy {border:1px solid #609589;background:#142729;color:#b6eadc;font:700 12px system-ui}
+.armory-grid {grid-template-columns:repeat(auto-fit,minmax(min(156px,100%),1fr))}
+.buy-overlay {width:min(700px,96%);max-height:96%;overflow:auto}
+.supply-grid {grid-template-columns:repeat(3,minmax(0,1fr))}
+.server-modal-overlay,.challenge-result {grid-template-rows:minmax(0,1fr);overflow:auto}
+.touch-game .session-active {overscroll-behavior:none;-webkit-touch-callout:none}
+.touch-game :is(.hud-bottom-right,.touch-hint,.hud-brand) {display:none}
+.touch-game .hud-top {padding-left:80px}
+.touch-game .pause-panel {width:min(680px,98%);padding:14px 18px;display:grid;grid-template-columns:1.4fr 1fr;gap:6px 16px}
+.touch-game .pause-panel h2 {display:none}
+.touch-game .pause-panel :is(.menu-eyebrow,p,#pause-stats,.touch-guide) {grid-column:1;margin:0;line-height:1.4}
+.touch-game .pause-panel button {grid-column:2;min-width:0;margin:0;padding:10px;font-size:12px}
+.touch-game #resume-button {grid-row:1;height:46px}
+.touch-game #clean-switch {grid-row:2}
+.touch-game #pause-copy {grid-row:3}
+.touch-game #leave-button {grid-row:4;height:46px}
+.touch-game .supply-card {min-height:78px;padding:7px}
+.touch-game .buy-footer {flex-direction:row;align-items:center}
+.touch-game .menu-screen {padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);overscroll-behavior:contain}
+.touch-game .nav-button {font-size:10px;min-height:42px;letter-spacing:.04em}
+.touch-game .hero-actions {display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+.touch-game .hero-actions button {width:100%;min-width:0;min-height:44px;padding:8px 12px;font-size:12px;letter-spacing:.03em}
+.touch-game .hero-actions button small {display:none}
+.touch-game #open-server-browser-home {grid-column:1/-1}
+.touch-game :is(.hero-copy p,.page-heading p,.settings-row small,.settings-note) {font-size:12px;line-height:1.45}
+.touch-game .settings-row {flex-wrap:wrap;gap:9px}
+.touch-game input:not([type=checkbox]),.touch-game select {font-size:16px;min-height:40px}
+.touch-game .menu-topbar {gap:6px}
+.touch-game .callsign-field input {width:117px}
+.touch-game .menu-nav {scrollbar-width:none}
+@media (orientation:landscape) and (pointer:coarse) {
+ .menu-shell {display:block}
+ .menu-rail {min-height:0;position:relative;height:auto;display:flex;flex-direction:row;align-items:center;gap:10px;padding:5px 10px}
+ .menu-rail .brand-lockup {margin:0;padding:0}
+ .menu-rail .brand-name {font-size:16px}
+ .menu-rail :is(.brand-subtitle,.rail-profile,.rail-bottom,.brand-mark),.welcome-strip,.network-pill,.nav-button span,.menu-topbar>div:first-child {display:none}
+ .menu-nav {display:flex;margin:0;overflow-x:auto;gap:4px}
+ .menu-nav .nav-button {flex:none;width:auto;padding:0 10px;height:42px}
+ .menu-topbar {min-height:48px;justify-content:flex-end}
+ .menu-main {padding:0 14px 14px}
+ .menu-page {padding-top:9px}
+ .hero-grid {display:grid;grid-template-columns:minmax(280px,1.15fr) minmax(0,1fr);margin:0;min-height:0;gap:16px}
+ .hero-copy {padding:0}
+ .hero-copy h1 {font-size:clamp(28px,5.6vw,56px);margin:5px 0}
+ .hero-art {min-height:185px}
+ .hero-copy p,.hero-copy .menu-eyebrow,.hero-art .hero-coordinates {display:none}
+ .hero-map-tag {left:12px;bottom:14px;padding:10px}
+ .hero-map-tag strong {font-size:20px}
+ .touch-game .hero-actions button {height:45px}
+ .touch-tip {margin:4px 0}
+ .touch-game .server-modal {padding:15px}
+}
+.menu-shell {width:100%;min-width:0}
+.menu-main,.menu-nav,.hero-copy,.settings-panel,.profile-card,.menu-page,.topbar-right,.callsign-control {min-width:0}
+.touch-game .menu-screen {overflow-x:hidden}
+.touch-game .hero-copy h1 {line-height:1}
+.touch-game .game-hud :is(.kill-feed,.room-invite-pill,.hud-center,.arena-radar) {display:none}
+.touch-game .game-hud .hud-top {padding-left:74px;gap:4px}
+.touch-game .game-hud .hud-stats {gap:8px;width:100%;justify-content:space-evenly}
+.touch-game .game-hud .match-panel {width:min(300px,48%);top:50px;padding:5px 10px}
+.touch-game .game-hud .combat-hud {top:55px;bottom:auto;right:6px;width:145px;min-width:0;gap:5px;padding:7px}
+.touch-game .combat-hud :is(.weapon-readout small,.weapon-readout span,.score-readout) {display:none}
+.touch-game .combat-hud .health-readout {grid-column:1/-1}
+.touch-game .combat-hud .weapon-readout strong {font-size:14px}
+.touch-game .combat-hud .ammo-readout strong {font-size:19px}
+.touch-game .combat-hud .ammo-readout span {font-size:11px}
+.touch-game .move-stick {width:110px;height:110px;position:absolute;left:22px;bottom:22px;border-radius:50%;pointer-events:auto;touch-action:none}
+.touch-game .stick-ring {position:absolute;inset:0;border-radius:50%;background:#0d1a2066;border:1px solid #b3e9db90}
+.touch-game .stick-knob {position:absolute;left:33px;top:33px;width:44px;height:44px;border-radius:50%;background:#84cbba80;border:1px solid #d7fff2}
+.touch-game .settings-row #clean-mode {margin:0}
+.touch-game .settings-row:has(#clean-mode) {flex-wrap:nowrap}
+.touch-game .settings-row .quality-select {min-width:0;width:100%}
+.touch-game .menu-topbar .callsign-field input {max-width:100px}
+.touch-game .menu-topbar .callsign-control button {min-height:38px;font-size:9px}
+@media (pointer:coarse) and (max-width:720px) and (orientation:portrait) {
+ .menu-nav {display:grid;grid-template-columns:repeat(3,1fr);gap:2px}
+ .menu-nav .nav-button {justify-content:center;padding:0 3px}
+ .menu-nav .nav-button span,.menu-topbar>div:first-child,.welcome-strip,.menu-eyebrow:not(.pause-panel .menu-eyebrow) {display:none}
+ .menu-topbar {justify-content:flex-end;min-height:52px}
+ .menu-page {padding-top:12px}
+ .hero-grid {margin:0}
+ .hero-copy {padding:0}
+ .hero-copy h1 {font-size:clamp(40px,13vw,60px);margin:0 0 9px}
+ .hero-actions {grid-template-columns:repeat(2,minmax(0,1fr))}
+ .touch-game .hero-actions button {padding:6px;font-size:11px}
+ .armory-grid {grid-template-columns:repeat(2,minmax(0,1fr))}
+ .menu-main>.menu-footer {flex-wrap:wrap}
+}
+.touch-game .game-hud .ammo-readout {min-width:0;gap:3px;white-space:nowrap}
+.touch-game .game-hud .weapon-readout strong {letter-spacing:.03em}
+.touch-game .game-hud .buy-overlay {padding:10px}
+.touch-game .buy-heading > button {width:42px;height:40px}
+.touch-game .buy-creditline {margin:4px 0 8px;padding:5px}
+.touch-game .buy-creditline small {width:auto}
+.touch-game .supply-card {gap:3px;min-height:72px}
+.touch-game .supply-card small {min-height:0;font-size:9px}
+.touch-game .supply-index,.touch-game .supply-card i {display:none}
+.touch-game .buy-footer {margin-top:7px}
+@media (max-height:350px) and (pointer:coarse) {
+ .touch-game .hero-copy h1 {font-size:26px}
+ .touch-game .hero-actions {margin-top:4px;gap:4px}
+ .touch-game .connection-status {margin:5px 0}
+}

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'nexora-shell-0.11.0';
+const CACHE_NAME = 'nexora-shell-0.12.0';
 const SHELL_URLS = ['/', '/manifest.webmanifest', '/icons/nexora-mark.svg', '/icons/nexora-192.png', '/icons/nexora-512.png'];
 
 self.addEventListener('install', (event) => {
@@ -36,7 +36,7 @@ self.addEventListener('fetch', (event) => {
         const shell = await caches.match('/');
         if (shell) return shell;
       }
-      return new Response('NEXORA is offline. Reconnect to continue.', {
+      return new Response('Bağlantı yok. Devam etmek için tekrar bağlan.', {
         status: 503,
         headers: { 'Content-Type': 'text/plain; charset=utf-8' },
       });

@@ -352,7 +352,7 @@ export async function connectArena(
   publishMatch();
 
   room.onMessage('system', (payload: { kind?: string; name?: string }) => {
-    const label = payload.name || 'A player';
+    const label = payload.name || 'Bir oyuncu';
 
     handlers.onSystemMessage(
       payload.kind === 'leave'

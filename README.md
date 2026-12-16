@@ -1,4 +1,4 @@
-# NEXORA 0.11.0 — Dustline
+# NEXORA 0.12.0 — Dustline
 
 [Türkçe başlangıç, botlar ve Render](BASLA_TR.md)
 
@@ -38,7 +38,7 @@ These are independently implemented convenience/progression features inspired by
 
 ### Client
 
-- Three.js / WebGL 2 browser client.
+- Three.js / WebGL 2 with a low-resolution Canvas 2D mode.
 - Desktop and touch-control layouts.
 - Performance profiles and PWA shell.
 
@@ -46,7 +46,7 @@ These are independently implemented convenience/progression features inspired by
 
 - Node.js **22.13 or newer** (tested target: 22.16.0; see `.nvmrc`).
 - npm 10 or newer.
-- A WebGL 2-capable browser with hardware acceleration for the 3D client.
+- A modern browser with Canvas 2D. Hardware-accelerated WebGL 2 enables full detail.
 
 ## Windows quick start
 
@@ -105,7 +105,7 @@ For public use, configure `VITE_SERVER_URL` to the server's HTTPS origin at buil
 
 ## Local verification
 
-- Run `npm run check` for both TypeScript projects, 35 shared tests and production builds.
+- Run `npm run check` for both TypeScript projects, 36 shared tests and production builds.
 - Run `npm run test:skirmish` for a simulated two-minute free-for-all.
 - Run `npm run test:online` for a local WebSocket integration test with a temporary server.
 - Docker, physical devices, a public Render endpoint and 16-client load remain unverified.
@@ -116,7 +116,7 @@ For public use, configure `VITE_SERVER_URL` to the server's HTTPS origin at buil
 - No accounts, password login, cloud profile, cross-device sync, global leaderboard, friend graph, report flow, moderation dashboard or persistent database.
 - Profile XP and daily missions are client-local and are not trusted competitive rewards.
 - Only the currently connected arena/map is available in the online playlist.
-- WebGL 2 is required; a separate Canvas 2D fallback is not included.
+- Canvas mode uses simplified scenery and characters. Screen rotation and fullscreen access depend on browser support.
 - Review privacy/community text and dependency notices before public launch.
 
 ## Project structure
