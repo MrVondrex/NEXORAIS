@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.12.0 · Mobil ve Türkçe
+
+- Türkçe arayüz, yatay oyun, çoklu dokunma, gizlenebilir göstergeler ve maç menüsü.
+- Uyarlanabilir çözünürlük ve WebGL 2 olmadan çalışan Canvas görünümü.
+- Yankı, Kutup ve eleme başına can ve yedek enerji desteği.
+
 ## 0.11.0 — Dustline
 
 - Rebuilt the courtyard visuals and first-person materials. Added radar, animated strides and a compact HUD.
