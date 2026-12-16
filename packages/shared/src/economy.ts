@@ -18,6 +18,8 @@ export const WEAPON_PRICES: Record<WeaponId, number> = {
   vector: 2_500,
   nova: 3_200,
   specter: 4_500,
+  echo: 2_800,
+  aurora: 3_800,
 };
 
 export function addCredits(current: number, amount: number): number {
