@@ -46,6 +46,12 @@ try {
   const second = await create(new Client(url).joinById(solo.roomId));
   await until(() => bots(solo).length === 0);
   assert.equal(new Set([...solo.state.players.values()].map(p => p.team)).size, 2);
+  solo.send('buyWeapon', 'echo');
+  second.send('buyWeapon', 'aurora');
+  await until(() => solo.state.players.get(solo.sessionId)?.weaponId === 'echo' &&
+    solo.state.players.get(second.sessionId)?.weaponId === 'aurora');
+  assert.equal(solo.state.players.get(solo.sessionId).credits, 1700);
+  assert.equal(solo.state.players.get(second.sessionId).credits, 700);
   await second.leave();
   await until(() => bots(solo).length === 1);
   await solo.leave();

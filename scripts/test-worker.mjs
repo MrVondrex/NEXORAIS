@@ -12,7 +12,7 @@ try {
   globalThis.fetch = async url => {
     assert.equal(url,'https://nexora-server-3oaz.onrender.com/healthz');
     requests++;
-    return Response.json({status:'ok', service:'nexora-game-server', version:'0.11.0', uptimeSeconds:75});
+    return Response.json({status:'ok', service:'nexora-game-server', version:'0.12.0', uptimeSeconds:75});
   };
   const req = new Request('https://example.test/?join=room');
   const res = await worker.fetch(req, {ASSETS:{fetch: async r => new Response(r.url)}});
