@@ -128,7 +128,7 @@ document.body.classList.toggle('touch-game',touchMode);
   const isTouchDevice = (): boolean => touchMode;
   let menuPaused=false;
   let connecting=false;
-  let clean=saved('clean',touchMode?'1':'0')==='1';
+  let clean=saved('clean','1')==='1';
   const cleanBox=document.querySelector<HTMLInputElement>('#clean-mode')!;
   const cleanSwitch=document.querySelector<HTMLButtonElement>('#clean-switch')!;
   function setClean(v:boolean){

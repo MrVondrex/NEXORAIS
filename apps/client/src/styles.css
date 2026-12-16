@@ -765,3 +765,11 @@ body.lite * {backdrop-filter:none!important;animation:none!important;transition:
  .touch-game .hero-actions {margin-top:4px;gap:4px}
  .touch-game .connection-status {margin:5px 0}
 }
+.desk-tip {color:#a0e0cb;font:600 12px/1.45 system-ui;margin:12px 0}
+.touch-game .desk-tip {display:none}
+body.lite .session-active :is(.game-hud,.game-hud *,#touch-controls *) {
+  filter:none!important;box-shadow:none!important;text-shadow:none!important
+}
+body.lite .game-hud .arena-radar {display:none}
+body.lite .game-hud .hud-top {background:#10191cba}
+body.lite #game-canvas {image-rendering:pixelated}
