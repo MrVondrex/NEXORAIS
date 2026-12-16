@@ -4,14 +4,18 @@ import { rayAabbDistance } from '../../../../packages/shared/src/combat.js';
 import { WEAPONS, type WeaponId } from '../../../../packages/shared/src/weapons.js';
 
 type Point = [number, number, number];
-type Face = { points: Point[]; color: string };
+type Face = { points: Point[]; color: string; axis: 0 | 1 | 2; side: number };
 const surfaces: Face[] = [];
-function face(color: string, ...points: Point[]) { surfaces.push({points,color}); }
+function face(color: string, axis: 0 | 1 | 2, side: number, ...points: Point[]) {
+  surfaces.push({points,color,axis,side});
+}
 function block(x:number,z:number,w:number,d:number,h:number,base:string,side:string,top:string) {
   const a=x-w/2, b=x+w/2, l=z-d/2, r=z+d/2;
-  face(top,[a,h,l],[b,h,l],[b,h,r],[a,h,r]);
+  face(top,1,1,[a,h,l],[b,h,l],[b,h,r],[a,h,r]);
   for (const [x1,z1,x2,z2] of [[a,l,b,l],[b,l,b,r],[b,r,a,r],[a,r,a,l]]) {
-    const wall=(y:number,u:number,c:string)=>face(c,[x1,y,z1],[x1,u,z1],[x2,u,z2],[x2,y,z2]);
+    const axis = x1===x2 ? 0 : 2;
+    const normal = (axis===0 ? x1-x : z1-z) > 0 ? 1 : -1;
+    const wall=(y:number,u:number,c:string)=>face(c,axis,normal,[x1,y,z1],[x1,u,z1],[x2,u,z2],[x2,y,z2]);
     wall(0,h,x1===x2?side:base);
     wall(h*.72,h*.79,top);
     wall(0,.15,'#635952');
@@ -29,7 +33,12 @@ for(const s of [-1,1]){
   }
 }
 export function createLite(canvas:HTMLCanvasElement) {
-  const ctx=canvas.getContext('2d',{alpha:false})!;
+  // Favor CPU drawing when WebGL is unavailable or hardware acceleration is slow.
+  const frame=canvas.getContext('2d',{alpha:false,willReadFrequently:true})!;
+  const backdrop=document.createElement('canvas');
+  const background=backdrop.getContext('2d',{alpha:false,willReadFrequently:true})!;
+  let previousView='';
+  let ctx=frame;
   let flash=0, refill=0;
   const view={
     trigger(){flash=performance.now()+90},
@@ -39,7 +48,9 @@ export function createLite(canvas:HTMLCanvasElement) {
   };
   function resize(w:number,h:number) {
     const scale=Math.min(1,640/w,384/h);
-    canvas.width=Math.max(1,Math.round(w*scale)); canvas.height=Math.max(1,Math.round(h*scale));
+    canvas.width=backdrop.width=Math.max(1,Math.round(w*scale));
+    canvas.height=backdrop.height=Math.max(1,Math.round(h*scale));
+    previousView='';
   }
   function draw(cam:PerspectiveCamera,id:WeaponId,actors:{p:Vector3;color:string}[],pulses:Vector3[]) {
     const w=canvas.width,h=canvas.height, f=h*.5/Math.tan(cam.fov*Math.PI/360);
@@ -49,35 +60,45 @@ export function createLite(canvas:HTMLCanvasElement) {
       const front=(z-pz)*co+(x-px)*si;
       return [(px-x)*co-(pz-z)*si,(py-y)*cp-front*sp,front*cp+(py-y)*sp];
     }
-    const horizon=h*.5+f*sp/cp;
-    ctx.fillStyle='#92c0d1';ctx.fillRect(0,0,w,h);
-    const floor=ctx.createLinearGradient(0,horizon,0,horizon+h*.62);
-    floor.addColorStop(0,'#e5cba4');floor.addColorStop(1,'#b29171');
-    ctx.fillStyle=floor;ctx.fillRect(0,horizon,w,h-horizon);
-    function polygon(v:Point[],color:string) {
-      ctx.beginPath();let prev=v[v.length-1];
-      for (const cur of v) {
-        if ((cur[2]>.06)!==(prev[2]>.06)){
-          const q=(.06-prev[2])/(cur[2]-prev[2]);
-          ctx.lineTo(w/2+f*(prev[0]+(cur[0]-prev[0])*q)/.06,h/2-f*(prev[1]+(cur[1]-prev[1])*q)/.06);
+    const viewKey=[x,y,z,cam.rotation.x,cam.rotation.y,cam.fov].join(',');
+    if (viewKey!==previousView) {
+      ctx=background;
+      const horizon=h*.5+f*sp/cp;
+      ctx.fillStyle='#92c0d1';ctx.fillRect(0,0,w,h);
+      const floor=ctx.createLinearGradient(0,horizon,0,horizon+h*.62);
+      floor.addColorStop(0,'#e5cba4');floor.addColorStop(1,'#b29171');
+      ctx.fillStyle=floor;ctx.fillRect(0,horizon,w,h-horizon);
+      function polygon(v:Point[],color:string) {
+        ctx.beginPath();let prev=v[v.length-1];
+        for (const cur of v) {
+          if ((cur[2]>.06)!==(prev[2]>.06)){
+            const q=(.06-prev[2])/(cur[2]-prev[2]);
+            ctx.lineTo(w/2+f*(prev[0]+(cur[0]-prev[0])*q)/.06,h/2-f*(prev[1]+(cur[1]-prev[1])*q)/.06);
+          }
+          if(cur[2]>.06)ctx.lineTo(w/2+f*cur[0]/cur[2],h/2-f*cur[1]/cur[2]);
+          prev=cur;
         }
-        if(cur[2]>.06)ctx.lineTo(w/2+f*cur[0]/cur[2],h/2-f*cur[1]/cur[2]);
-        prev=cur;
+        ctx.closePath();ctx.fillStyle=color;ctx.fill();
       }
-      ctx.closePath();ctx.fillStyle=color;ctx.fill();
+      for(let i=-24;i<=24;i+=4){
+        polygon([[i,0,-25],[i+.03,0,-25],[i+.03,0,25],[i,0,25]].map(p=>eye(p as Point)),'#7f674b77');
+        polygon([[-25,0,i],[25,0,i],[25,0,i+.03],[-25,0,i+.03]].map(p=>eye(p as Point)),'#7f674b77');
+      }
+      const visible=[];
+      const origin:Point=[x,y,z];
+      for(const s of surfaces) {
+        // Only the walls facing the camera can be seen from outside a solid block.
+        if ((origin[s.axis]-s.points[0][s.axis])*s.side <= 0) continue;
+        const v=s.points.map(eye);
+        if(v.every(p=>p[2]<.06)||v.every(p=>p[0]*f>p[2]*w/2)||v.every(p=>-p[0]*f>p[2]*w/2))continue;
+        visible.push({v,color:s.color,depth:v.reduce((n,p)=>n+p[2],0)});
+      }
+      visible.sort((a,b)=>b.depth-a.depth);
+      for(const s of visible)polygon(s.v,s.color);
+      previousView=viewKey;
+      ctx=frame;
     }
-    for(let i=-24;i<=24;i+=4){
-      polygon([[i,0,-25],[i+.03,0,-25],[i+.03,0,25],[i,0,25]].map(p=>eye(p as Point)),'#7f674b77');
-      polygon([[-25,0,i],[25,0,i],[25,0,i+.03],[-25,0,i+.03]].map(p=>eye(p as Point)),'#7f674b77');
-    }
-    const visible=[];
-    for(const s of surfaces) {
-      const v=s.points.map(eye);
-      if(v.every(p=>p[2]<.06)||v.every(p=>p[0]*f>p[2]*w/2)||v.every(p=>-p[0]*f>p[2]*w/2))continue;
-      visible.push({v,color:s.color,depth:v.reduce((n,p)=>n+p[2],0)});
-    }
-    visible.sort((a,b)=>b.depth-a.depth);
-    for(const s of visible)polygon(s.v,s.color);
+    frame.drawImage(backdrop,0,0);
     const rect=(u:number,v:number,a:number,b:number,c:string)=>{ctx.fillStyle=c;ctx.fillRect(u,v,a,b)};
     function project(p:Vector3,lift:number) {
       const q:Point=[p.x,p.y+lift,p.z], [u,v,d]=eye(q);
