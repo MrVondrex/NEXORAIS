@@ -584,3 +584,64 @@ h1 em, h2 em { color: var(--cyan); font-style: normal; }
   .profile-stats { grid-template-columns: repeat(2,minmax(0,1fr)); }
   .server-filter-tabs button { flex: 1; padding-inline: 4px; }
 }
+
+/* Dustline field HUD */
+.arena-radar { position:absolute; left:23px; top:70px; width:clamp(124px,12vw,172px); background:rgba(21,28,24,.76); border:1px solid #fff1ce66; box-shadow:0 4px 16px #22180332; border-radius:4px; }
+.game-hud .hud-top { background:linear-gradient(#0c1619d9,transparent); border:0; padding:0 24px; height:64px; }
+.game-hud .hud-stats small,.game-hud .hud-brand small { color:#f5ecd6; text-shadow:0 1px 3px #15120b; }
+.game-hud .hud-center,.game-hud .hud-bottom-right,.game-hud .location-label { display:none; }
+.game-hud .hud-bottom-left { top: calc(77px + clamp(124px,12vw,172px)); bottom:auto; left:23px; text-shadow:0 1px 4px #15120b; }
+.game-hud .reticle { width:22px; height:22px; color:#a6ff72; filter:drop-shadow(0 1px 1px #0c210c); }
+.game-hud .reticle span { inset:0; transform:none; border:none; box-shadow:none; transition:transform .1s; background:linear-gradient(currentColor,currentColor) top center/2px 7px,linear-gradient(currentColor,currentColor) bottom center/2px 7px,linear-gradient(currentColor,currentColor) left center/7px 2px,linear-gradient(currentColor,currentColor) right center/7px 2px; background-repeat:no-repeat; }
+.game-hud .reticle i { display:none; }
+.game-hud .reticle.is-moving span { transform:scale(1.18); }
+.game-hud .reticle.is-firing span { transform:scale(1.3); }
+.game-hud .reticle.is-hit span,.game-hud .reticle.is-elimination span { transform:rotate(45deg) scale(1.32); color:#fff; }
+.game-hud .reticle.is-elimination span { color:#ffb640; }
+@media (min-width: 900px) and (pointer:fine) {
+  .game-hud .combat-hud { display:contents; }
+  .game-hud .weapon-readout,.game-hud .ammo-readout,.game-hud .health-readout,.game-hud .score-readout { position:absolute; bottom:24px; text-shadow:0 2px 4px #161406; background:#101817ca; border-radius:3px; height:64px; padding:12px 16px; align-content:center; }
+  .game-hud .weapon-readout { right:169px; width:179px; }
+  .game-hud .weapon-readout small { display:none; }
+  .game-hud .weapon-readout span { color:#f4dcac; }
+  .game-hud .ammo-readout { right:24px; width:140px; align-items:baseline; justify-content:center; padding-top:16px; }
+  .game-hud .ammo-readout strong,.game-hud .health-readout strong { font:800 34px/.9 Arial,sans-serif; color:#ffda8f; }
+  .game-hud .ammo-readout span { color:#f0e0bd; font-size:17px; }
+  .game-hud .health-readout { left:24px; width:145px; }
+  .game-hud .health-readout span { font-size:0; }
+  .game-hud .health-readout span::before { content:'+'; font:900 34px/.8 Arial,sans-serif; color:#ffda8f; }
+  .game-hud .score-readout { left:174px; align-items:center; }
+  .game-hud .score-readout small { color:#e9dabe; }
+  .game-hud .score-readout strong { font-size:20px; }
+  .game-hud .match-panel { top:12px; width:314px; }
+}
+@media (max-width: 899px),(pointer:coarse) {
+  .arena-radar { width:92px; left:10px; top:72px; }
+  .game-hud .hud-brand small,.game-hud .hud-bottom-left { display:none; }
+  .game-hud .hud-top { padding:0 10px; height:52px; }
+  .game-hud .room-invite-pill { top:108px; }
+}
+@media (max-width: 550px), (max-height: 430px) {
+  .arena-radar { display:none; }
+  .game-hud .hud-brand { display:none; }
+  .game-hud .hud-stats { width:100%; justify-content:space-around; }
+  .game-hud .room-invite-pill { top:145px; }
+}
+.game-hud .health-track { width:100%; }
+.game-hud .offline-lives-block:not(.is-visible) { display:none; }
+@media (min-width:900px) and (pointer:fine) {
+  .session-active .toast { top:118px; }
+}
+.server-modal { max-height:calc(100dvh - 36px); overflow-y:auto; }
+@media (min-width:900px) and (pointer:fine) {
+  .game-hud .room-invite-pill { position:absolute; right:24px; top:62px; }
+  .game-hud .kill-feed { top:107px; }
+}
+@media (max-width:899px),(pointer:coarse) {
+  .game-hud .room-invite-pill { position:absolute; right:10px; top:52px; }
+  .game-hud .kill-feed { top:155px; }
+}
+@media (max-width:720px) {
+  .game-hud .room-invite-pill { top:150px; }
+  .game-hud .kill-feed { top:192px; }
+}

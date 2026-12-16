@@ -1,3 +1,4 @@
+import { createRadar } from './game/radar.js';
 import * as THREE from 'three';
 import { stepPlayer, type PlayerMotion } from '../../../packages/shared/src/movement.js';
 import { SOLID_BLOCKS } from '../../../packages/shared/src/arena.js';
@@ -43,6 +44,7 @@ if (!webgl2) {
   renderer.toneMappingExposure = 1.08;
 
   const scene = createArenaScene();
+  const radar = createRadar();
   const camera = new THREE.PerspectiveCamera(78, window.innerWidth / window.innerHeight, 0.08, 180);
   camera.rotation.order = 'YXZ';
   camera.position.set(0, 1.68, 21);
@@ -57,7 +59,8 @@ if (!webgl2) {
   const trainingTargets = createTrainingTargets(scene);
   const trainingProjectiles: TrainingProjectile[] = [];
   const trainingRaycaster = new THREE.Raycaster();
-  const clock = new THREE.Clock();
+  const clock = new THREE.Timer();
+  clock.connect(document);
   const trainingAmmo = new Map<WeaponId, { magazine: number; reserve: number }>();
 
   let session: ArenaSession | null = null;
@@ -120,7 +123,10 @@ if (!webgl2) {
       kills: trainingKills,
       isRespawning: false,
     });
-    ui.setLeaderboard([{ id: 'practice', name: ui.nameInput.value.trim() || 'YOU', score: trainingScore, kills: trainingKills, isLocal: true }]);
+    ui.setLeaderboard([
+      { id: 'practice', name: ui.nameInput.value.trim() || 'YOU', score: trainingScore, kills: trainingKills, isLocal: true },
+      ...trainingTargets.map(bot => ({ id: bot.name, name: bot.name, kills: bot.kills, score: bot.kills * 100, isLocal: false })),
+    ]);
     ui.setTrainingLives(trainingLives);
   };
 
@@ -154,7 +160,7 @@ if (!webgl2) {
     nextLocalDashAt = 0;
     nextLocalShotAt = 0;
     practiceMotion = { x: -17, y: 0, z: 21, velocityY: 0, grounded: true };
-    controls.yaw = 0;
+    controls.yaw = -0.68;
     controls.pitch = 0;
     recoilPitchOffset = 0;
     recoilYawOffset = 0;
@@ -171,20 +177,34 @@ if (!webgl2) {
     updateTrainingHud();
   };
 
+  let lastRanking = '';
+  let spawnPending = true;
   const syncSnapshots = (players: PlayerSnapshot[]): void => {
     snapshots.clear();
     for (const player of players) snapshots.set(player.id, player);
-    ui.setPlayerCount(players.length);
-    ui.setLeaderboard(players.map((player) => ({
-      id: player.id,
-      name: player.name,
-      team: player.team,
-      score: player.score,
-      kills: player.kills,
-      isLocal: player.id === session?.sessionId,
-    })));
+    const ranking = JSON.stringify([session?.sessionId, ...players.map(p => [p.id,p.team,p.kills,p.score])]);
+    if (ranking !== lastRanking) {
+      lastRanking = ranking;
+      const bots = players.filter(player => player.id.startsWith('bot:')).length;
+      ui.setPlayerCount(players.length - bots, bots);
+      ui.setLeaderboard(players.map((player) => ({
+        id: player.id,
+        name: player.name,
+        team: player.team,
+        score: player.score,
+        kills: player.kills,
+        isLocal: player.id === session?.sessionId,
+      })));
+    }
     const ownPlayer = players.find((player) => player.id === session?.sessionId);
     if (ownPlayer) {
+      if (spawnPending) {
+        ui.setLocalTeam(ownPlayer.team);
+        camera.position.set(ownPlayer.x, ownPlayer.y + 1.68, ownPlayer.z);
+        controls.yaw = ownPlayer.yaw;
+        controls.pitch = ownPlayer.pitch;
+        spawnPending = false;
+      }
       ui.setEconomyState(ownPlayer.credits, ownPlayer.hasPurchased);
       if (isWeaponId(ownPlayer.weaponId) && activeWeapon !== ownPlayer.weaponId) {
         activeWeapon = ownPlayer.weaponId;
@@ -299,7 +319,7 @@ if (!webgl2) {
         audio.elimination();
         ui.showHitMarker(true);
         if (multiplier > 1) ui.setCombo(multiplier);
-        ui.addKillFeed('YOU', 'SENTINEL UNIT');
+        ui.addKillFeed('YOU', target.name);
         ui.setToast(`SENTINEL DOWN · +${points}${multiplier > 1 ? ` · ${multiplier}× STREAK` : ''}`);
       } else {
         trainingScore += 15;
@@ -404,7 +424,7 @@ if (!webgl2) {
     ui.setStatus('OFFLINE BOT SKIRMISH READY', 'ready');
     ui.showGame();
     if (!isTouchDevice()) controls.requestMouseCapture();
-    ui.setToast('2 MIN · 4 WAVES · 3 LIVES · CHASE SENTINELS, USE COVER & DASH');
+    ui.setToast('2 MIN · 4 WAVES · 3 LIVES · FREE FOR ALL');
   };
 
   const finishTraining = (): void => {
@@ -483,6 +503,8 @@ if (!webgl2) {
     trainingTargets.forEach((target) => { target.root.visible = false; });
     clearTrainingProjectiles(trainingProjectiles, scene);
     const name = ui.nameInput.value.trim().slice(0, 16) || 'Pilot';
+    lastRanking = '';
+    spawnPending = true;
     activeOnlineMatchRecorded = false;
     ui.setStatus(request.type === 'create' ? 'CREATING YOUR NEXORA ROOM…' : request.type === 'join' ? 'CONNECTING TO SELECTED ROOM…' : 'MATCHMAKING · CONNECTING TO NEXORA', 'connecting');
     if (request.type === 'create') ui.setCreateServerBusy(true, 'CREATING ROOM…');
@@ -495,6 +517,10 @@ if (!webgl2) {
         onPlayersChanged: syncSnapshots,
         onMatchChanged: (match: MatchSnapshot) => {
           currentRelayProgress = match.relayProgress;
+          if (match.phase === 'warmup' && currentMatchPhase !== 'warmup') {
+            spawnPending = true;
+            if (match.roundNumber === 1) activeOnlineMatchRecorded = false;
+          }
           currentMatchPhase = match.phase;
           if (currentMatchPhase !== 'warmup' && buyMenuActive) {
             buyMenuActive = false;
@@ -579,7 +605,7 @@ if (!webgl2) {
       ui.setModeLabel('DUSTLINE-09 / RELAY CLASH');
       ui.setStatus('SERVER LINK ESTABLISHED', 'ready');
       ui.showGame();
-      ui.setToast(request.type === 'create' ? `ROOM CREATED · CODE ${session.roomId}` : request.type === 'join' ? `JOINED ROOM · ${session.roomId}` : `CONNECTED · ${player?.team ?? 'TEAM ASSIGNING'} · WAITING FOR RIVAL`);
+      ui.setToast(request.type === 'create' ? `ROOM CREATED · CODE ${session.roomId}` : request.type === 'join' ? `JOINED ROOM · ${session.roomId}` : `CONNECTED · ${player?.team ?? 'TEAM ASSIGNING'}`);
     } catch (error) {
       if (document.pointerLockElement === canvas) document.exitPointerLock();
       const detail = error instanceof Error ? error.message : 'Bilinmeyen bağlantı hatası';
@@ -770,6 +796,9 @@ if (!webgl2) {
 
   const temporaryPosition = new THREE.Vector3();
   const render = (): void => {
+    clock.update();
+    // The opaque command deck covers the world. Keep time in sync while idle.
+    if (!sessionStarted) return;
     const delta = Math.min(clock.getDelta(), 0.05);
 
     if (session) {
@@ -782,7 +811,7 @@ if (!webgl2) {
       const local = localPlayer();
       if (local) {
         const localIsMoving = Math.hypot(local.x - camera.position.x, local.z - camera.position.z) > 0.035;
-        const cameraBob = localIsMoving && !local.isRespawning ? Math.sin(clock.elapsedTime * 11.5) * 0.022 : 0;
+        const cameraBob = localIsMoving && !local.isRespawning ? Math.sin(clock.getElapsed() * 11.5) * 0.022 : 0;
         temporaryPosition.set(local.x, 1.68 + local.y + cameraBob, local.z);
         camera.position.lerp(temporaryPosition, Math.min(1, delta * 14));
         if (isWeaponId(local.weaponId) && local.weaponId !== activeWeapon && !local.isReloading) {
@@ -819,6 +848,7 @@ if (!webgl2) {
         avatar.targetYaw = player.yaw;
         avatar.root.visible = !player.isRespawning;
         avatar.root.position.lerp(avatar.target, Math.min(1, delta * 12));
+        avatar.updateStride(delta);
         const yawDifference = Math.atan2(Math.sin(avatar.targetYaw - avatar.root.rotation.y), Math.cos(avatar.targetYaw - avatar.root.rotation.y));
         avatar.root.rotation.y += yawDifference * Math.min(1, delta * 12);
       }
@@ -872,17 +902,23 @@ if (!webgl2) {
       }
       if (!trainingFinished) {
         updateTrainingTargets(trainingTargets, trainingElapsed, now, practiceMotion.x, practiceMotion.z, camera.position.y, trainingProjectiles, scene, delta, trainingWave);
-        updateTrainingProjectiles(trainingProjectiles, scene, camera.position.x, camera.position.y, camera.position.z, delta, (damage) => {
+        updateTrainingProjectiles(trainingProjectiles, scene, camera.position.x, camera.position.y, camera.position.z, delta,
+          trainingTargets, now, (bot, victim) => {
+            ui.addKillFeed(bot.name, victim.name);
+            updateTrainingHud();
+          }, (damage, attacker) => {
           if (trainingFinished || now < trainingInvulnerableUntil) return;
           trainingHealth = Math.max(0, trainingHealth - damage);
           lastTrainingDamageAt = now;
           audio.playerHit();
           ui.showDamageFlash();
           if (trainingHealth <= 0) {
+            attacker.kills++;
+            ui.addKillFeed(attacker.name, 'YOU');
             trainingLives = Math.max(0, trainingLives - 1);
             trainingInvulnerableUntil = now + 1_850;
             practiceMotion = { x: -17, y: 0, z: 21, velocityY: 0, grounded: true };
-            controls.yaw = 0;
+            controls.yaw = -0.68;
             controls.pitch = 0;
             camera.position.set(-17, 1.68, 21);
             recoilPitchOffset = 0;
@@ -928,13 +964,15 @@ if (!webgl2) {
     }
 
     const updateArena = scene.userData.update as ((deltaSeconds: number, elapsedSeconds: number, relayProgress: number) => void) | undefined;
-    updateArena?.(delta, clock.elapsedTime, currentRelayProgress);
+    updateArena?.(delta, clock.getElapsed(), currentRelayProgress);
     weaponView.update(delta);
     combatEffects.update(delta);
+    if (sessionStarted) radar(performance.now(), camera.position.x, camera.position.z, controls.yaw, localPlayer(), snapshots);
+    scene.userData.simpleShadows.visible = !renderer.shadowMap.enabled;
     renderer.render(scene, camera);
 
     fpsFrames += 1;
-    fpsElapsed += delta;
+    fpsElapsed += clock.getDelta();
     if (fpsElapsed >= 0.75) {
       ui.setFps(Math.round(fpsFrames / fpsElapsed));
       fpsFrames = 0;
