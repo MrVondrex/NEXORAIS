@@ -56,6 +56,7 @@ export interface AvatarView {
   target: THREE.Vector3;
   targetYaw: number;
   updateStride: (deltaSeconds: number) => void;
+  dispose: () => void;
 }
 
 /** A stylized, readable operator silhouette; with independent leg joints. */
@@ -68,8 +69,48 @@ export function createAvatar(name: string, accentHex: string, lite=false): Avata
     addPart(rig,new THREE.BoxGeometry(.60,.54,.48),material,0,1.90,0);
     addPart(rig,new THREE.BoxGeometry(.84,.84,.53),material,0,1.20,0);
     for (const side of [-1,1]) addPart(rig,new THREE.BoxGeometry(.26,.85,.36),material,.2*side,.425,0);
-    return {root,target:new THREE.Vector3(),targetYaw:0,updateStride(){}};
+    return {root,target:new THREE.Vector3(),targetYaw:0,updateStride(){},dispose(){root.removeFromParent();rig.traverse(o=>{if(o instanceof THREE.Mesh)o.geometry.dispose()});material.dispose()}};
   }
+  let template=rigTemplates.get(accentHex);
+  if(!template){
+    template=buildRig(accentHex);
+    rigTemplates.set(accentHex,template);
+  }
+  const rig=template.clone();
+  const legs=rig.children.filter(joint=>joint instanceof THREE.Group);
+  const root=new THREE.Group();
+  root.name=name;
+  root.userData.operator=true;
+  root.userData.accent=accentHex;
+  root.add(rig);
+  const label=labelSprite(name,accentHex);
+  root.add(label);
+  const dispose=()=>{
+    root.removeFromParent();
+    label.material.map?.dispose();
+    label.material.dispose();
+  };
+  let previousX = 0, previousZ = 0, stride = 0, weight = 0;
+  const updateStride = (delta: number): void => {
+    const travel = Math.hypot(root.position.x - previousX, root.position.z - previousZ);
+    previousX = root.position.x;
+    previousZ = root.position.z;
+    const moving = travel > 0.002 && travel < 1;
+    if (moving) stride += travel * 3.2;
+    weight += ((moving ? 1 : 0) - weight) * Math.min(1, delta*15);
+    legs[0].rotation.x = Math.sin(stride) * weight * 0.57;
+    legs[1].rotation.x = -legs[0].rotation.x;
+    rig.position.y = Math.abs(Math.cos(stride)) * weight * 0.035;
+    rig.rotation.z = Math.sin(stride) * weight * 0.026;
+  };
+  return { root, target: new THREE.Vector3(), targetYaw: 0, updateStride, dispose };
+}
+
+
+// One immutable set of meshes per team colour. Clones animate independently.
+// The scene keeps the same material parameters, surfaces and raycast triangles.
+const rigTemplates=new Map<string,THREE.Group>();
+function buildRig(accentHex:string){
   const accent = new THREE.Color(accentHex);
   const armor = new THREE.MeshStandardMaterial({ color: 0x46535a, roughness: 0.78, metalness: 0.34 });
   const dark = new THREE.MeshStandardMaterial({ color: 0x1c252a, roughness: 0.72, metalness: 0.42 });
@@ -78,9 +119,7 @@ export function createAvatar(name: string, accentHex: string, lite=false): Avata
   const visor = new THREE.MeshStandardMaterial({ color: 0x9dbdb9, emissive: 0x234a4a, emissiveIntensity: 0.35, roughness: 0.2, metalness: 0.58 });
   const pale = new THREE.MeshStandardMaterial({ color: 0xb7b19f, roughness: 0.82, metalness: 0.08 });
 
-  const root = new THREE.Group();
   const rig = new THREE.Group();
-  root.add(rig);
 
   // Torso, waist and layered chest protection.
   addPart(rig, new THREE.CapsuleGeometry(0.31, 0.62, 4, 8), fabric, 0, 1.12, 0);
@@ -136,35 +175,53 @@ export function createAvatar(name: string, accentHex: string, lite=false): Avata
   addPart(rig, new THREE.BoxGeometry(0.23, 0.19, 0.65), dark, 0.04, 1.37, -0.54);
   addPart(rig, new THREE.BoxGeometry(0.16, 0.10, 0.4), armor, 0.04, 1.49, -0.58);
   addPart(rig, new THREE.BoxGeometry(0.13, 0.07, 0.03), accentMaterial, 0.04, 1.38, -0.87);
-  // Merge static parts within each animated joint, preserving raycast geometry.
+  // All parts of a joint share the same transform. Keep material data
+  // per vertex to render one mesh per joint, including for raycasts.
   for (const joint of [rig, ...legs]) {
-    const buckets = new Map<THREE.Material, THREE.BufferGeometry[]>();
+    const pieces:THREE.BufferGeometry[]=[];
     for (const mesh of [...joint.children]) {
       if (!(mesh instanceof THREE.Mesh)) continue;
       mesh.updateMatrix();
-      const parts = buckets.get(mesh.material) ?? [];
-      parts.push(mesh.geometry.applyMatrix4(mesh.matrix));
-      buckets.set(mesh.material, parts);
+      const geo=mesh.geometry.applyMatrix4(mesh.matrix);
+      const mat=mesh.material as THREE.MeshStandardMaterial;
+      const count=geo.attributes.position.count;
+      const albedo=new THREE.BufferAttribute(new Float32Array(count*4),4);
+      const emission=new THREE.BufferAttribute(new Float32Array(count*4),4);
+      const color=mat.color, light=mat.emissive.clone().multiplyScalar(mat.emissiveIntensity);
+      for(let i=0;i<count;i++){
+        albedo.setXYZW(i,color.r,color.g,color.b,mat.roughness);
+        emission.setXYZW(i,light.r,light.g,light.b,mat.metalness);
+      }
+      geo.setAttribute('suitSurface',albedo);
+      geo.setAttribute('suitGlow',emission);
+      pieces.push(geo);
       joint.remove(mesh);
     }
-    for (const [material, parts] of buckets) {
-      addPart(joint, mergeGeometries(parts, false), material, 0, 0, 0);
-      parts.forEach(geo => geo.dispose());
-    }
+    const part=addPart(joint,mergeGeometries(pieces,false),operatorMaterial(),0,0,0);
+    part.matrixAutoUpdate=false;
+    pieces.forEach(geometry=>geometry.dispose());
   }
-  root.add(labelSprite(name, accentHex));
-  let previousX = 0, previousZ = 0, stride = 0, weight = 0;
-  const updateStride = (delta: number): void => {
-    const travel = Math.hypot(root.position.x - previousX, root.position.z - previousZ);
-    previousX = root.position.x;
-    previousZ = root.position.z;
-    const moving = travel > 0.002 && travel < 1;
-    if (moving) stride += travel * 3.2;
-    weight += ((moving ? 1 : 0) - weight) * Math.min(1, delta*15);
-    legs[0].rotation.x = Math.sin(stride) * weight * 0.57;
-    legs[1].rotation.x = -legs[0].rotation.x;
-    rig.position.y = Math.abs(Math.cos(stride)) * weight * 0.035;
-    rig.rotation.z = Math.sin(stride) * weight * 0.026;
+  for(const material of [armor,dark,fabric,accentMaterial,visor,pale])material.dispose();
+  return rig;
+}
+
+let sharedSuit:THREE.MeshStandardMaterial|undefined;
+function operatorMaterial(){
+  if(sharedSuit)return sharedSuit;
+  const material=new THREE.MeshStandardMaterial();
+  // Retain Three's lighting, fog, normal handling and shadow kernels. The
+  // values that used to be per-draw uniforms are constant over each triangle.
+  material.onBeforeCompile=shader=>{
+    const varyings='flat varying vec4 vSuitSurface; flat varying vec4 vSuitGlow;\n';
+    shader.vertexShader=varyings+'attribute vec4 suitSurface; attribute vec4 suitGlow;\n'+
+      shader.vertexShader.replace('#include <begin_vertex>',
+        '#include <begin_vertex>\nvSuitSurface=suitSurface;vSuitGlow=suitGlow;');
+    shader.fragmentShader=varyings+shader.fragmentShader
+      .replace('#include <color_fragment>', 'diffuseColor.rgb=vSuitSurface.rgb;totalEmissiveRadiance=vSuitGlow.rgb;')
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=vSuitSurface.w;')
+      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor=vSuitGlow.w;');
   };
-  return { root, target: new THREE.Vector3(), targetYaw: 0, updateStride };
+  material.customProgramCacheKey=()=>'nexora-operator-v1';
+  sharedSuit=material;
+  return material;
 }
