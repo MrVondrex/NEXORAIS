@@ -18,6 +18,8 @@ export class InputController {
   private pendingJump = false;
   private pendingDash = false;
   private movePointerId: number | null = null;
+  private buttonLook: {id:number; x:number; y:number} | null = null;
+  private readonly actionBar = document.getElementById('touch-controls');
   private lookPointerId: number | null = null;
   private moveOrigin = { x: 0, y: 0 };
   private mobileMove = { x: 0, y: 0 };
@@ -40,6 +42,8 @@ export class InputController {
     window.addEventListener('blur', this.clearInput);
     document.addEventListener('mousemove', this.onMouseMove);
 
+    this.actionBar?.addEventListener('pointerdown', this.onActionButtonDown);
+    this.actionBar?.addEventListener('lostpointercapture', this.endButtonLook);
     this.canvas.addEventListener('pointerdown', this.onCanvasPointerDown);
     window.addEventListener('pointermove', this.onPointerMove);
     window.addEventListener('pointerup', this.onPointerUp);
@@ -88,6 +92,8 @@ export class InputController {
     window.removeEventListener('keyup', this.onKeyUp);
     window.removeEventListener('blur', this.clearInput);
     document.removeEventListener('mousemove', this.onMouseMove);
+    this.actionBar?.removeEventListener('pointerdown', this.onActionButtonDown);
+    this.actionBar?.removeEventListener('lostpointercapture', this.endButtonLook);
     this.canvas.removeEventListener('pointerdown', this.onCanvasPointerDown);
     window.removeEventListener('pointermove', this.onPointerMove);
     window.removeEventListener('pointerup', this.onPointerUp);
@@ -125,7 +131,7 @@ export class InputController {
     const p=finger(event);
     this.canvas.setPointerCapture(event.pointerId);
     if (p.fy<.19 && p.fx<.15) {this.onAction('menu');return}
-    if (p.fy<.19 && p.fx>.85) {this.onAction('buy');return}
+    if (p.fy<.19 && p.fx>.85) {this.startButtonLook(event);this.onAction('buy');return}
     if (p.fx<.43) {
       if(this.movePointerId!==null){this.pendingJump=true;return}
       if(performance.now()-this.lastLeftTap<270)this.pendingDash=true;
@@ -135,9 +141,9 @@ export class InputController {
       this.updateStick(p.x,p.y);
       return;
     }
-    if(p.fy>.81&&p.fx<.56){this.onAction('next');return}
-    if(p.fy>.81&&p.fx<.69){this.onAction('reload');return}
-    if(p.fy<.19&&p.fx>.69){this.onAction('focus');return}
+    if(p.fy>.81&&p.fx<.56){this.startButtonLook(event);this.onAction('next');return}
+    if(p.fy>.81&&p.fx<.69){this.startButtonLook(event);this.onAction('reload');return}
+    if(p.fy<.19&&p.fx>.69){this.startButtonLook(event);this.onAction('focus');return}
     if(this.lookPointerId!==null){this.pendingJump=true;return}
     this.lookPointerId=event.pointerId;
     this.previousLook=p;
@@ -169,20 +175,49 @@ export class InputController {
     this.pendingDash = true;
   };
 
+  private startButtonLook(event: PointerEvent): void {
+    if (this.buttonLook) return;
+    const {x,y} = finger(event);
+    this.buttonLook = {id:event.pointerId,x,y};
+  }
+
+  private readonly onActionButtonDown = (event: PointerEvent): void => {
+    if (event.pointerType !== 'touch' || !(event.target instanceof Element)) return;
+    const button = event.target.closest('button');
+    if (!button || button.id === 'pause-touch') return;
+    button.setPointerCapture(event.pointerId);
+    this.startButtonLook(event);
+  };
+
+  private readonly endButtonLook = (event: PointerEvent): void => {
+    if (this.buttonLook?.id === event.pointerId) this.buttonLook = null;
+  };
+
+  private turnByTouch(dx:number, dy:number):void {
+    const speed=Math.max(1.4,Math.min(3,1050/Math.min(innerWidth,innerHeight)));
+    this.applyLookDelta(dx*speed,dy*speed*.78);
+  }
+
   private readonly onPointerMove = (event: PointerEvent): void => {
+    if (this.buttonLook?.id === event.pointerId) {
+      const {x,y} = finger(event);
+      if (this.lookPointerId === null) this.turnByTouch(x-this.buttonLook.x,y-this.buttonLook.y);
+      this.buttonLook = {id:event.pointerId,x,y};
+      return;
+    }
     if(event.pointerId!==this.movePointerId&&event.pointerId!==this.lookPointerId)return;
     const p=finger(event);
     if (event.pointerId===this.movePointerId) this.updateStick(p.x,p.y);
     if (event.pointerId===this.lookPointerId) {
       const len=Math.hypot(p.x-this.tapOrigin.x,p.y-this.tapOrigin.y);
       if(len>7)this.moved=true;
-      const speed=Math.max(1.4,Math.min(3,1050/Math.min(innerWidth,innerHeight)));
-      this.applyLookDelta((p.x-this.previousLook.x)*speed,(p.y-this.previousLook.y)*speed*.78);
+      this.turnByTouch(p.x-this.previousLook.x,p.y-this.previousLook.y);
       this.previousLook=p;
     }
   };
 
   private readonly onPointerUp = (event: PointerEvent): void => {
+    this.endButtonLook(event);
     if (event.pointerId === this.movePointerId) {
       this.movePointerId = null;
       this.mobileMove = { x: 0, y: 0 };
@@ -198,6 +233,7 @@ export class InputController {
   };
 
   readonly clearInput = (): void => {
+    this.buttonLook=null;
     clearTimeout(this.holdTimer);this.shotId=null;this.onAction('release');
     this.keys.clear();
     this.pendingJump = false;
@@ -208,7 +244,7 @@ export class InputController {
     this.renderStickPosition(0, 0);
   };
 
-  private applyLookDelta(deltaX: number, deltaY: number): void {
+  applyLookDelta(deltaX: number, deltaY: number): void {
     this.yaw -= deltaX * LOOK_SENSITIVITY * this.sensitivity;
     this.pitch = clamp(this.pitch - deltaY * LOOK_SENSITIVITY * this.sensitivity, -1.18, 1.18);
   }

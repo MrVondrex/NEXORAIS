@@ -4,10 +4,20 @@ import { rayAabbDistance } from '../../../../packages/shared/src/combat.js';
 import { WEAPONS, type WeaponId } from '../../../../packages/shared/src/weapons.js';
 
 type Point = [number, number, number];
-type Face = { points: Point[]; color: string; axis: 0 | 1 | 2; side: number };
+type Face = { points: Point[]; corners:number[]; depth:number; color: string; axis: 0 | 1 | 2; side: number };
+const vertices:Point[]=[];
+const vertexIds=new Map<string,number>();
+function vertexId(point:Point):number {
+  const key=point.join(',');
+  const existing=vertexIds.get(key);
+  if(existing!==undefined) return existing;
+  const index=vertices.length;
+  vertexIds.set(key,index);vertices.push(point);
+  return index;
+}
 const surfaces: Face[] = [];
 function face(color: string, axis: 0 | 1 | 2, side: number, ...points: Point[]) {
-  surfaces.push({points,color,axis,side});
+  surfaces.push({points,corners:points.map(vertexId),depth:0,color,axis,side});
 }
 function block(x:number,z:number,w:number,d:number,h:number,base:string,side:string,top:string) {
   const a=x-w/2, b=x+w/2, l=z-d/2, r=z+d/2;
@@ -19,6 +29,12 @@ function block(x:number,z:number,w:number,d:number,h:number,base:string,side:str
     wall(0,h,x1===x2?side:base);
     wall(h*.72,h*.79,top);
     wall(0,.15,'#635952');
+    // Two inset diagonal boards give solid crates a readable silhouette when turning.
+    if (base==='#a67450') {
+      const at=(t:number,y:number):Point=>[x1+(x2-x1)*t,y,z1+(z2-z1)*t];
+      face('#b98b62',axis,normal,at(.08,h*.18),at(.08,h*.25),at(.92,h*.68),at(.92,h*.61));
+      face('#95724f',axis,normal,at(.08,h*.63),at(.08,h*.69),at(.92,h*.25),at(.92,h*.19));
+    }
   }
 }
 for (const b of SOLID_BLOCKS) {
@@ -26,19 +42,43 @@ for (const b of SOLID_BLOCKS) {
   block(b.x,b.z,b.width,b.depth,b.height,mid?'#286278':'#a67450',mid?'#173e55':'#84543e',mid?'#72f0fe':'#deb783');
 }
 const edge=ARENA.halfExtent;
-for(const s of [-1,1]){
-  for(let i=-edge;i<edge;i+=5) {
-    block(i+2.5,s*(edge+.2),5,.4,5.2,'#caa67c','#976e51','#f2d7aa');
-    block(s*(edge+.2),i+2.5,.4,5,5.2,'#bc9b76','#b08a68','#ebcb94');
+// The perimeter only shows its inner walls. Segment them for correct depth ordering.
+for (const side of [-1,1]) {
+  for(let start=-edge; start<edge; start+=5) {
+    const end=Math.min(start+5,edge), boundary=side*edge;
+    const alternate=Math.round((start+edge)/5)%2;
+    function panel(bottom:number,top:number,paint:string) {
+      face(paint,2,-side,[start,bottom,boundary],[start,top,boundary],[end,top,boundary],[end,bottom,boundary]);
+      face(paint,0,-side,[boundary,bottom,start],[boundary,top,start],[boundary,top,end],[boundary,bottom,end]);
+    }
+    panel(0,4.1,alternate?'#b99872':'#c09f78');
+    panel(4.1,4.35,'#e3c798');
+    panel(4.35,5.2,'#a88765');
+    // Vary the roof line behind the enclosing wall to help players orient themselves.
+    panel(5.2,alternate?5.6:6.25,alternate?'#a99383':'#97867e');
   }
 }
-export function createLite(canvas:HTMLCanvasElement) {
+const grid:number[][]=[];
+for(let i=-24;i<=24;i+=4) {
+  grid.push([[i,0,-25],[i+.03,0,-25],[i+.03,0,25],[i,0,25]].map(v=>vertexId(v as Point)));
+  grid.push([[-25,0,i],[25,0,i],[25,0,i+.03],[-25,0,i+.03]].map(v=>vertexId(v as Point)));
+}
+export function createLite(canvas:HTMLCanvasElement,potato=false) {
+  // Keep every solid and its top. Remove decorative trim and floor strips.
+  const plain=surfaces.filter(face=>face.axis===1 ||
+    (face.points[0][1]===0 && face.points[1][1]>.16));
+  const simpleIndices=[...new Set(plain.flatMap(face=>face.corners))];
+  const allIndices=vertices.map((_,i)=>i);
+  let simple=potato;
   // Favor CPU drawing when WebGL is unavailable or hardware acceleration is slow.
   const frame=canvas.getContext('2d',{alpha:false,willReadFrequently:true})!;
   const backdrop=document.createElement('canvas');
   const background=backdrop.getContext('2d',{alpha:false,willReadFrequently:true})!;
   let previousView='';
   let ctx=frame;
+  const projected=vertices.map(()=>[0,0,0] as Point);
+  const visible:Face[]=[];
+  let width=1,height=1,resolution=potato ? .5 : .72, stableSamples=0;
   let flash=0, refill=0;
   const view={
     trigger(){flash=performance.now()+90},
@@ -47,10 +87,34 @@ export function createLite(canvas:HTMLCanvasElement) {
     update(_dt:number){}
   };
   function resize(w:number,h:number) {
-    const scale=Math.min(1,640/w,384/h);
+    width=w;height=h;
+    const scale=Math.min(1,960/w,600/h)*resolution;
+    if(canvas.width===Math.max(1,Math.round(w*scale)) && canvas.height===Math.max(1,Math.round(h*scale)) && backdrop.width===canvas.width) return;
     canvas.width=backdrop.width=Math.max(1,Math.round(w*scale));
     canvas.height=backdrop.height=Math.max(1,Math.round(h*scale));
     previousView='';
+  }
+  function tune(fps:number,targetInterval:number) {
+    if(!simple && fps<22) {
+      simple=true;
+      previousView='';
+      resolution=.5;
+      resize(width,height);
+      return;
+    }
+    if(simple) {
+      if(fps<19 && resolution>.375){resolution=.375;resize(width,height)}
+      return;
+    }
+    const target=1000/targetInterval;
+    if(fps<target*.66 && resolution>.5) {
+      resolution=Math.max(.5,resolution-.12);stableSamples=0;
+      resize(width,height);
+    } else if(fps>target*.92 && resolution<1) {
+      if(++stableSamples>=3) {
+        resolution=Math.min(1,resolution+.08);stableSamples=0;resize(width,height);
+      }
+    } else stableSamples=0;
   }
   function draw(cam:PerspectiveCamera,id:WeaponId,actors:{p:Vector3;color:string}[],pulses:Vector3[]) {
     const w=canvas.width,h=canvas.height, f=h*.5/Math.tan(cam.fov*Math.PI/360);
@@ -64,13 +128,27 @@ export function createLite(canvas:HTMLCanvasElement) {
     if (viewKey!==previousView) {
       ctx=background;
       const horizon=h*.5+f*sp/cp;
-      ctx.fillStyle='#92c0d1';ctx.fillRect(0,0,w,h);
-      const floor=ctx.createLinearGradient(0,horizon,0,horizon+h*.62);
-      floor.addColorStop(0,'#e5cba4');floor.addColorStop(1,'#b29171');
-      ctx.fillStyle=floor;ctx.fillRect(0,horizon,w,h-horizon);
-      function polygon(v:Point[],color:string) {
-        ctx.beginPath();let prev=v[v.length-1];
-        for (const cur of v) {
+      if(simple) {
+        ctx.fillStyle='#91b9c9';ctx.fillRect(0,0,w,h);
+        ctx.fillStyle='#d8be98';ctx.fillRect(0,horizon,w,h-horizon);
+      }else{
+        const sky=ctx.createLinearGradient(0,0,0,Math.max(1,horizon));
+        sky.addColorStop(0,'#5d91ae');sky.addColorStop(1,'#c8d9d4');
+        ctx.fillStyle=sky;ctx.fillRect(0,0,w,h);
+        const floor=ctx.createLinearGradient(0,horizon,0,horizon+h*.62);
+        floor.addColorStop(0,'#e5cba4');floor.addColorStop(1,'#b29171');
+        ctx.fillStyle=floor;ctx.fillRect(0,horizon,w,h-horizon);
+      }
+      for (const i of simple?simpleIndices:allIndices) {
+        const world=vertices[i],q=projected[i];
+        const dx=world[0]-x,dy=world[1]-y,dz=world[2]-z;
+        const front=-dz*co-dx*si;
+        q[0]=dx*co-dz*si;q[1]=dy*cp-front*sp;q[2]=front*cp+dy*sp;
+      }
+      function polygon(corners:number[],color:string) {
+        ctx.beginPath();let prev=projected[corners[corners.length-1]];
+        for (const index of corners) {
+          const cur=projected[index];
           if ((cur[2]>.06)!==(prev[2]>.06)){
             const q=(.06-prev[2])/(cur[2]-prev[2]);
             ctx.lineTo(w/2+f*(prev[0]+(cur[0]-prev[0])*q)/.06,h/2-f*(prev[1]+(cur[1]-prev[1])*q)/.06);
@@ -80,21 +158,26 @@ export function createLite(canvas:HTMLCanvasElement) {
         }
         ctx.closePath();ctx.fillStyle=color;ctx.fill();
       }
-      for(let i=-24;i<=24;i+=4){
-        polygon([[i,0,-25],[i+.03,0,-25],[i+.03,0,25],[i,0,25]].map(p=>eye(p as Point)),'#7f674b77');
-        polygon([[-25,0,i],[25,0,i],[25,0,i+.03],[-25,0,i+.03]].map(p=>eye(p as Point)),'#7f674b77');
-      }
-      const visible=[];
+      if(!simple)for(const strip of grid) polygon(strip,'#7f674b77');
+      visible.length=0;
       const origin:Point=[x,y,z];
-      for(const s of surfaces) {
-        // Only the walls facing the camera can be seen from outside a solid block.
-        if ((origin[s.axis]-s.points[0][s.axis])*s.side <= 0) continue;
-        const v=s.points.map(eye);
-        if(v.every(p=>p[2]<.06)||v.every(p=>p[0]*f>p[2]*w/2)||v.every(p=>-p[0]*f>p[2]*w/2))continue;
-        visible.push({v,color:s.color,depth:v.reduce((n,p)=>n+p[2],0)});
+      for(const surface of simple?plain:surfaces) {
+        if ((origin[surface.axis]-surface.points[0][surface.axis])*surface.side<=0) continue;
+        let clipMask=31, depth=0;
+        for(const index of surface.corners) {
+          const [px,py,pz]=projected[index];
+          let mask=pz<.06?1:0;
+          if(px*f>pz*w/2) mask|=2;
+          if(-px*f>pz*w/2) mask|=4;
+          if(py*f>pz*h/2) mask|=8;
+          if(-py*f>pz*h/2) mask|=16;
+          clipMask &= mask; depth+=pz;
+        }
+        if(clipMask) continue;
+        surface.depth=depth;visible.push(surface);
       }
       visible.sort((a,b)=>b.depth-a.depth);
-      for(const s of visible)polygon(s.v,s.color);
+      for(const surface of visible) polygon(surface.corners,surface.color);
       previousView=viewKey;
       ctx=frame;
     }
@@ -129,5 +212,5 @@ export function createLite(canvas:HTMLCanvasElement) {
     if(performance.now()<flash)poly(tint,-70,-80,-103,-132,-62,-107,-33,-142,-37,-84);
     ctx.restore();
   }
-  return {draw,resize,view};
+  return {draw,resize,tune,view};
 }
