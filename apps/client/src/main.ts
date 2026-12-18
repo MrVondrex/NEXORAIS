@@ -32,22 +32,25 @@ const uiRoot = document.querySelector<HTMLElement>('#ui-root');
 if (!canvas || !uiRoot) throw new Error('NEXORA bootstrap elements are missing.');
 
 const ui = mountUI(uiRoot);
-const preset=saved('quality','auto');
+const params=new URLSearchParams(location.search);
+const preset=params.get('potato')==='1'?'potato':saved('quality','auto');
 if([...ui.qualitySelect.options].some(o=>o.value===preset))ui.qualitySelect.value=preset;
 const lowMemory=(navigator as Navigator & {deviceMemory?:number}).deviceMemory;
 const limitedDevice=(navigator.hardwareConcurrency||4)<=2 || (lowMemory??4)<=2;
-const liteRequested=(preset==='auto'&&limitedDevice)||preset==='lite'||new URLSearchParams(location.search).get('lite')==='1';
+const potato=preset==='potato';
+const prefersCanvas=(quality:string)=>quality==='potato'||quality==='lite'||(quality==='auto'&&(!touchMode||limitedDevice));
+const liteRequested=prefersCanvas(preset)||params.get('lite')==='1';
 const aa=!touchMode && (preset==='ultra'||preset==='high');
 const webgl2 = liteRequested?null:canvas.getContext('webgl2', { antialias: aa, powerPreference: 'default', failIfMajorPerformanceCaveat:preset==='auto' });
 document.body.classList.toggle('touch-game',touchMode);
 {
   const renderer = webgl2 ? new THREE.WebGLRenderer({ canvas, context: webgl2, antialias: aa }) : null;
-  const lite=renderer?null:createLite(canvas);
+  const lite=renderer?null:createLite(canvas,potato);
   if(lite){
-    ui.qualitySelect.value='lite';
+    ui.qualitySelect.value=prefersCanvas(preset)?preset:'lite';
     document.body.classList.add('lite');
     const badge=document.getElementById('engine-label');
-    if(badge)badge.textContent='CANVAS · HAFİF';
+    if(badge)badge.textContent=potato?'ÇOK DÜŞÜK · İŞLEMCİ':'CANVAS · HAFİF';
   }
   let reduction=1,slowFrames=0;
   const maxTextureSize=webgl2?.getParameter(webgl2.MAX_TEXTURE_SIZE)??0;
@@ -65,7 +68,7 @@ document.body.classList.toggle('touch-game',touchMode);
     renderer.toneMappingExposure=1.08;
   }
   const scene = renderer?createArenaScene():new THREE.Scene();
-  const radar = createRadar();
+  const radar = renderer ? createRadar() : null;
   const camera = new THREE.PerspectiveCamera(78, window.innerWidth / window.innerHeight, 0.08, 180);
   camera.rotation.order = 'YXZ';
   camera.position.set(0, 1.68, 21);
@@ -75,8 +78,39 @@ document.body.classList.toggle('touch-game',touchMode);
   const combatEffects = renderer ? new CombatEffects(scene) : null;
   const audio = new GameAudio();
   const controls = new InputController(canvas);
+  let unlocked=!touchMode && (params.get('potato')==='1' || !canvas.requestPointerLock);
+  let edgeTurn=0;
+  function freeAimActive(){
+    return unlocked && sessionStarted && !buyMenuActive && !menuPaused && !(practiceMode&&trainingFinished);
+  }
+  function setUnlocked(value:boolean){
+    unlocked=value;
+    edgeTurn=0;
+    canvas!.style.cursor=value?'none':'';
+    if(value && document.pointerLockElement===canvas) document.exitPointerLock();
+  }
+  setUnlocked(unlocked);
+  function captureMouse(){
+    if(!unlocked)controls.requestMouseCapture();
+  }
+  document.addEventListener('pointerlockerror',()=>{
+    if(!touchMode && sessionStarted && !document.pointerLockElement)setUnlocked(true);
+  });
+  canvas.addEventListener('mousemove',event=>{
+    if(!freeAimActive() || document.pointerLockElement || event.altKey){edgeTurn=0;return}
+    if(Math.abs(event.movementX)<240 && Math.abs(event.movementY)<240)
+      controls.applyLookDelta(event.movementX,event.movementY);
+    edgeTurn=event.clientX<=3?-1:event.clientX>=innerWidth-4?1:0;
+  });
+  canvas.addEventListener('mouseleave',()=>{edgeTurn=0});
+  window.addEventListener('blur',()=>{edgeTurn=0});
   const snapshots = new Map<string, PlayerSnapshot>();
   const avatars = new Map<string, AvatarView>();
+  // Software drawing only needs an interpolated position and team tint.
+  type Actor = {p:THREE.Vector3; color:string};
+  const peers = new Map<string,Actor>();
+  const actors:Actor[]=[];
+  const noProjectiles:THREE.Vector3[]=[];
   const trainingTargets = createTrainingTargets(scene, !!lite);
   const trainingProjectiles: TrainingProjectile[] = [];
   const trainingRaycaster = new THREE.Raycaster();
@@ -258,12 +292,13 @@ document.body.classList.toggle('touch-game',touchMode);
 
   const setBuyMenu = (visible: boolean): void => {
     if(visible)controls.clearInput();
+    edgeTurn=0;
     buyMenuActive = visible && sessionStarted && !practiceMode && currentMatchPhase === 'warmup';
     ui.setBuyMenuOpen(buyMenuActive);
     if (buyMenuActive && document.pointerLockElement === canvas) {
       document.exitPointerLock();
     } else if (!buyMenuActive && sessionStarted && !practiceMode && !isTouchDevice() && document.pointerLockElement !== canvas) {
-      controls.requestMouseCapture();
+      captureMouse();
     }
   };
 
@@ -462,13 +497,13 @@ document.body.classList.toggle('touch-game',touchMode);
     fireHeld = false;
     snapshots.clear();
     for (const avatar of avatars.values()) scene.remove(avatar.root);
-    avatars.clear();
+    avatars.clear();peers.clear();actors.length=0;
     trainingTargets.forEach((target) => { target.root.visible = true; });
     resetTraining();
     ui.setModeLabel('DUSTLINE-09 / BOT MAÇI');
     ui.setStatus('ÇEVRİMDIŞI BOT MAÇI HAZIR', 'ready');
     ui.showGame();
-    if (!isTouchDevice()) controls.requestMouseCapture();
+    if (!isTouchDevice()) captureMouse();
     ui.setToast('2 DK · 4 DALGA · 3 CAN · HERKES TEK');
   };
 
@@ -556,7 +591,7 @@ document.body.classList.toggle('touch-game',touchMode);
     ui.setStatus(request.type === 'create' ? 'ODA KURULUYOR…' : request.type === 'join' ? 'ODAYA BAĞLANILIYOR…' : 'MAÇ ARANIYOR', 'connecting');
     if (request.type === 'create') ui.setCreateServerBusy(true, 'ODA KURULUYOR…');
     // Request pointer lock while the originating menu click still has user activation.
-    if (!isTouchDevice()) controls.requestMouseCapture();
+    if (!isTouchDevice()) captureMouse();
     await closeRoomBrowser();
 
     try {
@@ -684,7 +719,7 @@ document.body.classList.toggle('touch-game',touchMode);
     for (const target of trainingTargets) target.root.visible = false;
     clearTrainingProjectiles(trainingProjectiles, scene);
     for (const avatar of avatars.values()) scene.remove(avatar.root);
-    avatars.clear();
+    avatars.clear();peers.clear();actors.length=0;
     setAim(false);
     if (document.pointerLockElement === canvas) document.exitPointerLock();
     if (activeSession) void activeSession.leave().catch(()=>{});
@@ -728,8 +763,8 @@ document.body.classList.toggle('touch-game',touchMode);
   ui.qualitySelect.addEventListener('change', () => {
     const chosen=ui.qualitySelect.value;
     save('quality',chosen);
-    if((chosen==='lite')!==!!lite){
-      const url=new URL(location.href);url.searchParams.delete('lite');location.replace(url.href);return;
+    if(prefersCanvas(chosen)!==!!lite || (chosen==='potato')!==potato){
+      const url=new URL(location.href);url.searchParams.delete('lite');url.searchParams.delete('potato');location.replace(url.href);return;
     }
     reduction=1;slowFrames=0;
     const profile = applySelectedGraphicsPreset();
@@ -757,12 +792,12 @@ document.body.classList.toggle('touch-game',touchMode);
     resetTraining();
     ui.showGame();
     void enterArena();menuPaused=false;
-    if (!isTouchDevice()) controls.requestMouseCapture();
+    if (!isTouchDevice()) captureMouse();
     ui.setToast('YENİ MAÇ · BOTLAR HAZIR');
   });
   resultMenuButton?.addEventListener('click', () => void leaveSession());
   ui.resumeButton.addEventListener('click', () => {
-    if (!isTouchDevice()) controls.requestMouseCapture();
+    if (!isTouchDevice()) captureMouse();
     void enterArena();
     controls.clearInput();menuPaused=false;
     ui.showPause(false);
@@ -770,7 +805,7 @@ document.body.classList.toggle('touch-game',touchMode);
   function pauseGame(){
     if(!sessionStarted||(trainingFinished&&practiceMode)||buyMenuActive)return;
     ui.showLeaderboard(false);
-    controls.clearInput();fireHeld=false;setAim(false);menuPaused=true;
+    edgeTurn=0;controls.clearInput();fireHeld=false;setAim(false);menuPaused=true;
     const stats=document.getElementById('pause-stats')!;
     const me=localPlayer();
     stats.textContent=practiceMode
@@ -795,8 +830,17 @@ document.body.classList.toggle('touch-game',touchMode);
   document.addEventListener('visibilitychange',()=>{if(document.hidden){controls.clearInput();pauseGame()}});
   document.addEventListener('fullscreenchange',()=>{if(touchMode&&!document.fullscreenElement)pauseGame()});
   ui.leaveButton.addEventListener('click', () => void leaveSession());
-  ui.reloadButton.addEventListener('click', beginReload);
-  ui.weaponButton.addEventListener('click', nextWeapon);
+  function bindActionButton(button:HTMLButtonElement, action:()=>void) {
+    button.addEventListener('pointerdown',event=>{
+      if(event.pointerType==='touch') action();
+    });
+    button.addEventListener('click',event=>{
+      if((event as PointerEvent).pointerType!=='touch' &&
+          !((event as MouseEvent & {sourceCapabilities?: {firesTouchEvents:boolean}}).sourceCapabilities?.firesTouchEvents)) action();
+    });
+  }
+  bindActionButton(ui.reloadButton,beginReload);
+  bindActionButton(ui.weaponButton,nextWeapon);
 
   let firePointer:number|null=null;
   const onFirePointerDown = (event: PointerEvent): void => {
@@ -812,7 +856,8 @@ document.body.classList.toggle('touch-game',touchMode);
   window.addEventListener('pointercancel', onFirePointerUp);
 
   const onMouseDown = (event: MouseEvent): void => {
-    if (!sessionStarted || isTouchDevice() || document.pointerLockElement !== canvas) return;
+    if (!sessionStarted || isTouchDevice() || menuPaused || buyMenuActive) return;
+    if(document.pointerLockElement!==canvas && !(freeAimActive() && event.target===canvas))return;
     if (event.button === 0) {
       fireHeld = true;
       tryFire();
@@ -838,6 +883,12 @@ document.body.classList.toggle('touch-game',touchMode);
       return;
     }
     if (buyMenuActive) return;
+    if(event.code==='KeyM' && !event.repeat && !touchMode){
+      setUnlocked(!unlocked);
+      if(!unlocked) captureMouse();
+      ui.setToast(unlocked?'FARE KİLİDİ KAPALI · M İLE AÇ':'FARE KİLİDİ AÇIK · M İLE KAPAT');
+      return;
+    }
     if (event.code === 'Tab') {
       event.preventDefault();
       ui.showLeaderboard(true);
@@ -860,11 +911,12 @@ document.body.classList.toggle('touch-game',touchMode);
 
   canvas.addEventListener('click', () => {
     // Clicking back into the arena resumes mouse-look in both online and offline play.
-    if (sessionStarted && !buyMenuActive && !isTouchDevice() && document.pointerLockElement !== canvas) controls.requestMouseCapture();
+    if (sessionStarted && !buyMenuActive && !isTouchDevice() && document.pointerLockElement !== canvas) captureMouse();
   });
 
   document.addEventListener('pointerlockchange', () => {
     if (!sessionStarted || isTouchDevice()) return;
+    if(unlocked && !document.pointerLockElement)return;
     const paused = document.pointerLockElement !== canvas;
     if (buyMenuActive) { ui.showPause(false); return; }
     if(paused)pauseGame();else {menuPaused=false;ui.showPause(false);}
@@ -886,7 +938,7 @@ document.body.classList.toggle('touch-game',touchMode);
   screen.orientation?.addEventListener?.('change',()=>requestAnimationFrame(resizeGame));
   inputTimer = window.setInterval(() => {
     if (!session) return;
-    if(menuPaused||buyMenuActive)controls.clearInput();
+    if(menuPaused||buyMenuActive||document.hidden)controls.clearInput();
     const input = controls.read();
     input.yaw += recoilYawOffset;
     input.pitch = Math.max(-1.18, Math.min(1.18, input.pitch + recoilPitchOffset));
@@ -901,8 +953,11 @@ document.body.classList.toggle('touch-game',touchMode);
     if (!sessionStarted) return;
     if((menuPaused&&practiceMode)||document.hidden)return;
     const delta = Math.min(clock.getDelta(), 0.05);
+    if(freeAimActive()) controls.yaw -= edgeTurn*delta*2.3;
+    else edgeTurn=0;
 
     if (session) {
+      session.flushState();
       const currentWeapon = getWeaponDefinition(activeWeapon);
       const pitchRecovery = currentWeapon?.recoilRecovery ?? 0.06;
       const yawRecovery = pitchRecovery * 0.8;
@@ -912,9 +967,10 @@ document.body.classList.toggle('touch-game',touchMode);
       const local = localPlayer();
       if (local) {
         const localIsMoving = Math.hypot(local.x - camera.position.x, local.z - camera.position.z) > 0.035;
-        const cameraBob = localIsMoving && !local.isRespawning ? Math.sin(clock.getElapsed() * 11.5) * 0.022 : 0;
+        const cameraBob = !potato && localIsMoving && !local.isRespawning ? Math.sin(clock.getElapsed() * 11.5) * 0.022 : 0;
         temporaryPosition.set(local.x, 1.68 + local.y + cameraBob, local.z);
-        camera.position.lerp(temporaryPosition, Math.min(1, delta * 14));
+        if(camera.position.distanceToSquared(temporaryPosition)<0.000001) camera.position.copy(temporaryPosition);
+        else camera.position.lerp(temporaryPosition, Math.min(1, delta * 14));
         if (isWeaponId(local.weaponId) && local.weaponId !== activeWeapon && !local.isReloading) {
           activeWeapon = local.weaponId;
           weaponView.setWeapon(activeWeapon);
@@ -936,11 +992,26 @@ document.body.classList.toggle('touch-game',touchMode);
         }
       }
 
+      actors.length=0;
+      if(lite) for(const id of peers.keys()) if(!snapshots.has(id)) peers.delete(id);
       for (const [id, player] of snapshots) {
         if (id === session.sessionId) continue;
+        if(lite) {
+          if(player.isRespawning){peers.delete(id);continue}
+          let peer=peers.get(id);
+          if(!peer){
+            peer={p:new THREE.Vector3(player.x,player.y,player.z),color:''};
+            peers.set(id,peer);
+          }
+          temporaryPosition.set(player.x,player.y,player.z);
+          peer.p.lerp(temporaryPosition,Math.min(1,delta*12));
+          peer.color=player.team===local?.team?'#62ebff':'#ff6942';
+          actors.push(peer);
+          continue;
+        }
         let avatar = avatars.get(id);
         if (!avatar) {
-          avatar = createAvatar(player.name, player.accent, !!lite);
+          avatar = createAvatar(player.name, player.accent, false);
           avatar.root.position.set(player.x, player.y, player.z);
           scene.add(avatar.root);
           avatars.set(id, avatar);
@@ -1068,16 +1139,20 @@ document.body.classList.toggle('touch-game',touchMode);
     updateArena?.(delta, clock.getElapsed(), currentRelayProgress);
     weaponView.update(delta);
     combatEffects?.update(delta);
-    if (!clean) radar(performance.now(), camera.position.x, camera.position.z, controls.yaw, localPlayer(), snapshots);
+    if (!clean && radar) radar(performance.now(), camera.position.x, camera.position.z, controls.yaw, localPlayer(), snapshots);
     if(renderer){
       scene.userData.simpleShadows.visible = !renderer.shadowMap.enabled;
       renderer.render(scene,camera);
     }else if(lite){
-      camera.updateMatrixWorld();
-      if(practiceMode)for(const bot of trainingTargets)if(bot.root.visible)bot.root.updateMatrixWorld();
-      const actors=practiceMode?trainingTargets.filter(b=>b.root.visible).map(b=>({p:b.root.position,color:'#ff8449'})):
-        [...avatars].filter(([,a])=>a.root.visible).map(([k,a])=>({p:a.root.position,color:snapshots.get(k)?.team===localPlayer()?.team?'#62ebff':'#ff6942'}));
-      lite.draw(camera,activeWeapon,actors,trainingProjectiles.map(p=>p.mesh.position));
+      if(practiceMode){
+        camera.updateMatrixWorld();
+        actors.length=0;
+        for(const bot of trainingTargets)if(bot.root.visible){
+          bot.root.updateMatrixWorld();
+          actors.push({p:bot.root.position,color:'#ff8449'});
+        }
+      }
+      lite.draw(camera,activeWeapon,actors,practiceMode?trainingProjectiles.map(p=>p.mesh.position):noProjectiles);
     }
 
     fpsFrames += 1;
@@ -1099,8 +1174,43 @@ document.body.classList.toggle('touch-game',touchMode);
 
   if(renderer)renderer.setAnimationLoop(render);
   else {
-    let last=-100;
-    const tick=(t:number)=>{if(t-last>=30){render();last=t}requestAnimationFrame(tick)};
+    let nextFrame=0, sampleStart=0, frameCount=0;
+    let slowSamples=0, recovered=0, previousTime=0, lastStall=-Infinity;
+    let targetInterval=1000/(touchMode||potato||limitedDevice ? 30 : 60);
+    const tick=(time:number)=>{
+      if (time+0.5>=nextFrame) {
+        nextFrame=time-nextFrame>targetInterval ? time+targetInterval : nextFrame+targetInterval;
+        // Some browser/driver combinations stall when the cursor is re-centered.
+        // Release capture only after repeated severe stalls during active play.
+        if(sessionStarted && !menuPaused && !buyMenuActive && !document.hidden &&
+            document.pointerLockElement===canvas && previousTime && time-previousTime>220){
+          if(time-lastStall<3500)setUnlocked(true);
+          lastStall=time;
+        }
+        previousTime=time;
+        if (document.hidden || !sessionStarted || menuPaused) {
+          previousTime=0; lastStall=-Infinity;
+          frameCount=0; sampleStart=0;
+        } else if(!sampleStart) {
+          sampleStart=time;
+        } else {
+          ++frameCount;
+          if (time-sampleStart>=1500) {
+            const measured=frameCount*1000/(time-sampleStart);
+            lite?.tune(measured,targetInterval);
+            // Do not try to catch up missed frames on a saturated CPU.
+            if(measured<42 && targetInterval<30) targetInterval=1000/30;
+            slowSamples=measured<19?slowSamples+1:0;
+            recovered=measured>=19.5?recovered+1:0;
+            if(slowSamples>=2)targetInterval=1000/20;
+            if(recovered>=4 && targetInterval>40)targetInterval=1000/30;
+            sampleStart=time;frameCount=0;
+          }
+        }
+        render();
+      }
+      requestAnimationFrame(tick);
+    };
     requestAnimationFrame(tick);
   }
 

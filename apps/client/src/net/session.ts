@@ -1,4 +1,4 @@
-import { Callbacks, Client } from '@colyseus/sdk';
+import { Client } from '@colyseus/sdk';
 import type { PlayerInput } from '../../../../packages/shared/src/movement.js';
 import type { WeaponId } from '../../../../packages/shared/src/weapons.js';
 import type { ShotEffectPayload } from '../game/combat-effects.js';
@@ -62,6 +62,7 @@ export interface NetworkHandlers {
 }
 
 export interface ArenaSession {
+  flushState: () => void;
   sessionId: string;
   roomId: string;
   sendInput: (input: PlayerInput) => void;
@@ -226,25 +227,14 @@ export async function connectArena(
       ? await client.joinById(request.roomId, { name })
       : await client.joinOrCreate('nexora_arena', baseOptions);
 
-  const callbacks = Callbacks.get(room);
-  const players = new Map<string, PlayerSnapshot>();
-  let intentionalLeave = false;
-
-  // Render one snapshot for all changes in an incoming state patch.
-  let pending = false;
-  const publish = (): void => {
-    if (pending) return;
-    pending = true;
-    queueMicrotask(() => {
-      pending = false;
-      if (!intentionalLeave) handlers.onPlayersChanged([...players.values()]);
-    });
-  };
-
-  const addPlayer = (player: PlayerSchemaLike, id: string): void => {
-    if (players.has(id)) return;
-
-    const snapshot: PlayerSnapshot = {
+  let intentionalLeave=false;
+  let dirty=true;
+  // Colyseus decodes patches in order. Read the most recent state at draw time,
+  // without scheduling DOM work per field or queueing stale snapshots.
+  room.onStateChange(()=>{dirty=true});
+  const snapshots:PlayerSnapshot[]=[];
+  const appendPlayer=(player:PlayerSchemaLike,id:string)=>{
+    snapshots.push({
       id,
       name: player.name,
       team: player.team,
@@ -265,61 +255,9 @@ export async function connectArena(
       reserveAmmo: player.reserveAmmo,
       isReloading: player.isReloading,
       isRespawning: player.isRespawning,
-    };
+    });
 
-    players.set(id, snapshot);
-
-    const fields = [
-      'name',
-      'team',
-      'credits',
-      'hasPurchased',
-      'specialistWeaponId',
-      'x',
-      'y',
-      'z',
-      'yaw',
-      'pitch',
-      'accent',
-      'health',
-      'score',
-      'kills',
-      'weaponId',
-      'ammoInMagazine',
-      'reserveAmmo',
-      'isReloading',
-      'isRespawning',
-    ] as const;
-
-    for (const field of fields) {
-      callbacks.listen(
-        player as never,
-        field as never,
-        ((value: unknown) => {
-          (snapshot as unknown as Record<string, unknown>)[field] = value;
-          publish();
-        }) as never,
-      );
-    }
-
-    publish();
   };
-
-  callbacks.onAdd('players', addPlayer as never);
-
-  // FIX 1: Colyseus callback anahtarı unknown olabilir.
-  callbacks.onRemove('players', (_player: unknown, id: unknown) => {
-    if (typeof id !== 'string') return;
-
-    players.delete(id);
-    publish();
-  });
-
-  const statePlayers = (
-    room.state as unknown as { players?: Map<string, PlayerSchemaLike> }
-  ).players;
-
-  statePlayers?.forEach((player, id) => addPlayer(player, id));
 
   const stateLike = room.state as unknown as Record<string, unknown>;
 
@@ -333,23 +271,14 @@ export async function connectArena(
     winningTeam: String(stateLike.winningTeam ?? ''),
   });
 
-  const publishMatch = (): void => {
+  const flushState=():void=>{
+    if(!dirty||intentionalLeave)return;
+    dirty=false;
     handlers.onMatchChanged(readMatch());
+    snapshots.length=0;
+    (stateLike.players as Map<string,PlayerSchemaLike>|undefined)?.forEach(appendPlayer);
+    handlers.onPlayersChanged(snapshots);
   };
-
-  for (const field of [
-    'phase',
-    'roundNumber',
-    'emberRounds',
-    'tideRounds',
-    'remainingMs',
-    'relayProgress',
-    'winningTeam',
-  ]) {
-    callbacks.listen(room.state as never, field as never, publishMatch as never);
-  }
-
-  publishMatch();
 
   room.onMessage('system', (payload: { kind?: string; name?: string }) => {
     const label = payload.name || 'Bir oyuncu';
@@ -388,6 +317,7 @@ export async function connectArena(
   });
 
   return {
+    flushState,
     sessionId: room.sessionId,
     roomId: room.roomId,
 
