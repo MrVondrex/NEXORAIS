@@ -1,4 +1,8 @@
 import * as THREE from 'three';
+export { WebGLRenderer } from 'three';
+export { createArenaScene } from './arena.js';
+export { createWeaponView } from './weapon-view.js';
+export { CombatEffects } from './combat-effects.js';
 
 export type GraphicsPreset = 'auto' | 'ultra' | 'high' | 'low' | 'potato';
 

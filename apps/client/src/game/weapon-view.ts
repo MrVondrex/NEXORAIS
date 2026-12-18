@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { paint } from './surfaces.js';
-import { getWeaponDefinition, type WeaponId } from '../../../../packages/shared/src/weapons.js';
+import type { WeaponId } from '../../../../packages/shared/src/weapons.js';
 
 export interface WeaponView {
   setWeapon: (weaponId: WeaponId) => void;
@@ -263,9 +263,4 @@ export function createWeaponView(camera: THREE.PerspectiveCamera): WeaponView {
       }
     },
   };
-}
-
-export function getWeaponHudName(weaponId: WeaponId): string {
-  const weapon = getWeaponDefinition(weaponId);
-  return weapon ? `${weapon.name} // ${weapon.role}` : 'UNKNOWN WEAPON';
 }
