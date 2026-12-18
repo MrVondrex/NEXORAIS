@@ -30,18 +30,15 @@ if (!canvas || !uiRoot) throw new Error('NEXORA bootstrap elements are missing.'
 
 const ui = mountUI(uiRoot);
 const params=new URLSearchParams(location.search);
-const preset=params.get('potato')==='1'?'potato':saved('quality','auto');
+const preset=params.get('hd')==='1'?'high':params.get('potato')==='1'?'potato':saved('quality','auto');
 if([...ui.qualitySelect.options].some(o=>o.value===preset))ui.qualitySelect.value=preset;
-const lowMemory=(navigator as Navigator & {deviceMemory?:number}).deviceMemory;
-const limitedDevice=(navigator.hardwareConcurrency||4)<=2 || (lowMemory??4)<=2;
-// Device memory is an approximate hint and is not exposed by every browser.
-const schoolPC=!touchMode && ((lowMemory!==undefined && lowMemory<=4) || (navigator.hardwareConcurrency||4)<=4);
-const compactPreset=(quality:string)=>quality==='potato'||(quality==='auto'&&schoolPC);
-const potato=compactPreset(preset);
-const prefersCanvas=(quality:string)=>quality==='potato'||quality==='lite'||(quality==='auto'&&(!touchMode||limitedDevice));
+const potato=preset==='potato';
+const prefersCanvas=(quality:string)=>quality==='potato'||quality==='lite';
 const liteRequested=prefersCanvas(preset)||params.get('lite')==='1';
-const aa=!touchMode && (preset==='ultra'||preset==='high');
-const webgl2 = liteRequested?null:canvas.getContext('webgl2', { antialias: aa, powerPreference: 'default', failIfMajorPerformanceCaveat:preset==='auto' });
+// Desktop Auto matches the original High profile, including multisampling.
+const useAA=(quality:string)=>!touchMode && ['auto','ultra','high'].includes(quality);
+const aa=useAA(preset);
+const webgl2 = liteRequested?null:canvas.getContext('webgl2', { antialias: aa, powerPreference: 'default' });
 document.body.classList.toggle('touch-game',touchMode);
 {
   // Canvas clients never fetch the WebGL renderer, arena textures or weapon models.
@@ -59,13 +56,12 @@ document.body.classList.toggle('touch-game',touchMode);
     const badge=document.getElementById('engine-label');
     if(badge)badge.textContent=potato?'ÇOK DÜŞÜK · İŞLEMCİ':'CANVAS · HAFİF';
   }
-  let reduction=1,slowFrames=0;
+
   const maxTextureSize=webgl2?.getParameter(webgl2.MAX_TEXTURE_SIZE)??0;
   const applySelectedGraphicsPreset=()=>{
     const {width,height}=arenaSize();
     if(!renderer){lite?.resize(width,height);return 'UYUMLULUK'}
-    const label=graphics!.applyGraphicsPreset(renderer,ui.qualitySelect.value as GraphicsPreset,maxTextureSize,width,height,reduction);
-    if(reduction<1)renderer.shadowMap.enabled=false;
+    const label=graphics!.applyGraphicsPreset(renderer,ui.qualitySelect.value as GraphicsPreset,maxTextureSize,width,height);
     return label;
   };
   applySelectedGraphicsPreset();
@@ -75,6 +71,7 @@ document.body.classList.toggle('touch-game',touchMode);
     renderer.toneMappingExposure=1.08;
   }
   const scene = renderer?graphics!.createArenaScene():new THREE.Scene();
+  const updateShadows=renderer ? graphics!.trackShadows(scene,renderer) : null;
   const radar = renderer ? createRadar() : null;
   const camera = new THREE.PerspectiveCamera(78, window.innerWidth / window.innerHeight, 0.08, 180);
   camera.rotation.order = 'YXZ';
@@ -513,7 +510,7 @@ document.body.classList.toggle('touch-game',touchMode);
     sessionStarted = true;
     fireHeld = false;
     snapshots.clear();
-    for (const avatar of avatars.values()) scene.remove(avatar.root);
+    for (const avatar of avatars.values()) avatar.dispose();
     avatars.clear();peers.clear();actors.length=0;
     if(!trainingTargets.length)trainingTargets.push(...createTrainingTargets(scene, !!lite));
     trainingTargets.forEach((target) => { target.root.visible = true; });
@@ -736,7 +733,7 @@ document.body.classList.toggle('touch-game',touchMode);
     snapshots.clear();
     for (const target of trainingTargets) target.root.visible = false;
     clearTrainingProjectiles(trainingProjectiles, scene);
-    for (const avatar of avatars.values()) scene.remove(avatar.root);
+    for (const avatar of avatars.values()) avatar.dispose();
     avatars.clear();peers.clear();actors.length=0;
     setAim(false);
     if (document.pointerLockElement === canvas) document.exitPointerLock();
@@ -781,10 +778,9 @@ document.body.classList.toggle('touch-game',touchMode);
   ui.qualitySelect.addEventListener('change', () => {
     const chosen=ui.qualitySelect.value;
     save('quality',chosen);
-    if(prefersCanvas(chosen)!==!!lite || compactPreset(chosen)!==potato || params.has('potato')){
-      const url=new URL(location.href);url.searchParams.delete('lite');url.searchParams.delete('potato');location.replace(url.href);return;
+    if(prefersCanvas(chosen)!==!!lite || (chosen==='potato')!==potato || useAA(chosen)!==aa || params.has('potato') || params.has('hd') || params.has('lite')){
+      const url=new URL(location.href);url.searchParams.delete('lite');url.searchParams.delete('potato');url.searchParams.delete('hd');location.replace(url.href);return;
     }
-    reduction=1;slowFrames=0;
     const profile = applySelectedGraphicsPreset();
     ui.setToast(`GRAFİK KALİTESİ · ${profile}`);
   });
@@ -1042,6 +1038,10 @@ document.body.classList.toggle('touch-game',touchMode);
           continue;
         }
         let avatar = avatars.get(id);
+        if(avatar && (avatar.root.name!==player.name || avatar.root.userData.accent!==player.accent)){
+          avatar.dispose();
+          avatar=undefined;
+        }
         if (!avatar) {
           avatar = createAvatar(player.name, player.accent, false);
           avatar.root.position.set(player.x, player.y, player.z);
@@ -1059,7 +1059,7 @@ document.body.classList.toggle('touch-game',touchMode);
 
       for (const [id, avatar] of avatars) {
         if (!snapshots.has(id) || id === session.sessionId) {
-          scene.remove(avatar.root);
+          avatar.dispose();
           avatars.delete(id);
         }
       }
@@ -1174,6 +1174,7 @@ document.body.classList.toggle('touch-game',touchMode);
     if (!clean && radar) radar(performance.now(), camera.position.x, camera.position.z, controls.yaw, localPlayer(), snapshots);
     if(renderer){
       scene.userData.simpleShadows.visible = !renderer.shadowMap.enabled;
+      updateShadows?.();
       renderer.render(scene,camera);
     }else if(lite){
       if(practiceMode){
@@ -1192,19 +1193,25 @@ document.body.classList.toggle('touch-game',touchMode);
     if (fpsElapsed >= 0.75) {
       const fps=Math.round(fpsFrames/fpsElapsed);
       ui.setFps(fps);
-      if(renderer&&ui.qualitySelect.value==='auto'){
-        slowFrames=fps<30?slowFrames+1:0;
-        if(slowFrames>=2&&reduction>.56){
-          reduction=Math.max(.55,reduction*.8);slowFrames=0;
-          applySelectedGraphicsPreset();renderer.shadowMap.enabled=false;
-        }
-      }
       fpsFrames = 0;
       fpsElapsed = 0;
     }
   };
 
-  if(renderer)renderer.setAnimationLoop(render);
+  if(renderer){
+    let lastDraw=0,lastStall=-Infinity;
+    renderer.setAnimationLoop(time=>{
+      // Keep the camera usable on desktops where OS mouse recentering stalls.
+      if(sessionStarted && !menuPaused && !buyMenuActive && !document.hidden && document.pointerLockElement===canvas){
+        if(lastDraw && time-lastDraw>220){
+          if(time-lastStall<3500)setUnlocked(true);
+          lastStall=time;
+        }
+        lastDraw=time;
+      }else{lastDraw=0;lastStall=-Infinity}
+      render();
+    });
+  }
   else {
     let nextFrame=0, sampleStart=0, frameCount=0;
     let slowSamples=0, recovered=0, previousTime=0, lastStall=-Infinity;

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { paint } from './surfaces.js';
 import type { WeaponId } from '../../../../packages/shared/src/weapons.js';
@@ -195,6 +196,32 @@ function createModel(id: WeaponId): { model: THREE.Group; flash: THREE.Group } {
   flash.visible = false;
   model.add(flash);
 
+  // Bake rigid parts by material. Leave the muzzle flash, light and transparent
+  // aperture independent so their visibility, depth sorting and recoil stay intact.
+  const parts=new Map<THREE.Material,THREE.BufferGeometry[]>();
+  model.updateMatrixWorld(true);
+  const originals:THREE.Mesh[]=[];
+  model.traverse(child=>{
+    if(!(child instanceof THREE.Mesh) || child.material.transparent) return;
+    const bucket=parts.get(child.material)??[];
+    let geometry=child.geometry;
+    if(geometry.index){
+      geometry=child.geometry.toNonIndexed();
+      child.geometry.dispose();
+    }
+    bucket.push(geometry.applyMatrix4(child.matrixWorld));
+    parts.set(child.material,bucket);
+    originals.push(child);
+  });
+  for(const mesh of originals)mesh.removeFromParent();
+  for(const [material,bucket] of parts){
+    const geometry=bucket.length===1?bucket[0]:mergeGeometries(bucket,false);
+    if(bucket.length>1)for(const g of bucket)g.dispose();
+    const group=new THREE.Mesh(geometry,material);
+    group.renderOrder=-2;
+    group.matrixAutoUpdate=false;
+    model.add(group);
+  }
   return { model, flash };
 }
 

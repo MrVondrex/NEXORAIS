@@ -46,6 +46,7 @@ class Scenery {
       const mesh = new THREE.Mesh(mergeGeometries(list, false), mat);
       mesh.castShadow = !mat.transparent;
       mesh.receiveShadow = true;
+      mesh.matrixAutoUpdate=false;
       scene.add(mesh);
       for (const geo of list) geo.dispose();
     }
@@ -308,8 +309,10 @@ function ground(scene: THREE.Scene): void {
     c.fillRect(0, 0, 256, 256);
   });
   sky.wrapT = THREE.ClampToEdgeWrapping;
-  scene.add(new THREE.Mesh(new THREE.SphereGeometry(115, 32, 24),
-    new THREE.MeshBasicMaterial({ map: sky, side: THREE.BackSide, fog: false, toneMapped: false, depthWrite: false })));
+  const dome=new THREE.Mesh(new THREE.SphereGeometry(115, 32, 24),
+    new THREE.MeshBasicMaterial({ map: sky, side: THREE.BackSide, fog: false, toneMapped: false, depthWrite: false }));
+  dome.renderOrder=10; // Draw sky only through the remaining uncovered pixels.
+  scene.add(dome);
 
   scene.add(new THREE.HemisphereLight(0xe2eeff, 0xb69177, 1.55));
   const sun = new THREE.DirectionalLight(0xffecd0, 2.48);
@@ -352,4 +355,51 @@ function ground(scene: THREE.Scene): void {
   };
 
   return scene;
+}
+
+// The sun and all architectural casters are fixed. Its 2048² depth map persists
+// between frames. Restore both the old and the new footprint of moving rigs so
+// departures, teleports and respawns cannot leave a shadow behind.
+export function trackShadows(scene:THREE.Scene,renderer:THREE.WebGLRenderer) {
+  const sun=scene.children.find((obj):obj is THREE.DirectionalLight=>obj instanceof THREE.DirectionalLight)!;
+  const shadow=sun.shadow;
+  const last=new THREE.Box2(), current=new THREE.Box2(), redraw=new THREE.Box2();
+  const point=new THREE.Vector3(), uv=new THREE.Vector2();
+  shadow.autoUpdate=false;
+  let invalidate=true;
+  renderer.domElement.addEventListener('webglcontextrestored',()=>{invalidate=true});
+  return ()=>{
+    if(!renderer.shadowMap.enabled){invalidate=true;return}
+    const map=shadow.map;
+    if(invalidate||!map){
+      sun.updateMatrixWorld();
+      shadow.updateMatrices(sun);
+    }
+    current.makeEmpty();
+    for(const root of scene.children){
+      if(!root.visible || !root.userData.operator)continue;
+      point.copy(root.position);
+      point.y+=1.1;
+      point.applyMatrix4(shadow.matrix);
+      current.expandByPoint(uv.set(point.x,point.y));
+    }
+    // Every pose fits inside this sphere, including the extended weapon.
+    const span=Math.min(shadow.camera.right-shadow.camera.left,shadow.camera.top-shadow.camera.bottom);
+    if(!current.isEmpty())current.expandByScalar(2.1/span);
+    redraw.copy(current).union(last);
+    last.copy(current);
+    shadow.needsUpdate=invalidate || !map || !redraw.isEmpty();
+    if(map){
+      map.scissorTest=!invalidate && !redraw.isEmpty();
+      if(map.scissorTest){
+        const x=Math.max(0,Math.floor(redraw.min.x*map.width)-2);
+        const y=Math.max(0,Math.floor(redraw.min.y*map.height)-2);
+        const right=Math.min(map.width,Math.ceil(redraw.max.x*map.width)+2);
+        const top=Math.min(map.height,Math.ceil(redraw.max.y*map.height)+2);
+        if(right>x && top>y)map.scissor.set(x,y,right-x,top-y);
+        else shadow.needsUpdate=false;
+      }
+    }
+    invalidate=false;
+  };
 }

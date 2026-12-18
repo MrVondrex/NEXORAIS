@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 export { WebGLRenderer } from 'three';
-export { createArenaScene } from './arena.js';
+export { createArenaScene, trackShadows } from './arena.js';
 export { createWeaponView } from './weapon-view.js';
 export { CombatEffects } from './combat-effects.js';
 
@@ -26,10 +26,7 @@ export function resolveGraphicsPreset(
 ): Exclude<GraphicsPreset, 'auto'> {
   if (requested !== 'auto') return requested;
 
-  const cores = navigator.hardwareConcurrency || 4;
-  const memory = (navigator as Navigator & { deviceMemory?: number }).deviceMemory ?? 4;
-  if (cores <= 2 || memory <= 2 || maxTextureSize < 4096) return 'potato';
-  if (matchMedia('(pointer:coarse)').matches || cores <= 4 || memory <= 4 || maxTextureSize < 8192) return 'low';
+  if (matchMedia('(pointer:coarse)').matches) return maxTextureSize<4096?'potato':'low';
   return 'high';
 }
 
@@ -37,13 +34,13 @@ export function applyGraphicsPreset(
   renderer: THREE.WebGLRenderer,
   requested: GraphicsPreset,
   maxTextureSize: number,
-  width: number, height: number, scale=1,
+  width: number, height: number,
 ): string {
   const resolved = resolveGraphicsPreset(requested, maxTextureSize);
   const profile = PROFILES[resolved];
   const deviceRatio = window.devicePixelRatio || 1;
   const budget=resolved==='potato'?245000:resolved==='low'?630000:resolved==='high'?2073600:4000000;
-  renderer.setPixelRatio(Math.min(Math.sqrt(budget/(width*height)),Math.min(deviceRatio, profile.maxDevicePixelRatio)*profile.resolutionScale)*scale);
+  renderer.setPixelRatio(Math.min(Math.sqrt(budget/(width*height)),Math.min(deviceRatio, profile.maxDevicePixelRatio)*profile.resolutionScale));
   renderer.shadowMap.enabled = profile.shadows;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.setSize(width,height, false);

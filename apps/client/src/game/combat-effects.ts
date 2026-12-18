@@ -8,82 +8,79 @@ export interface ShotEffectPayload {
   traces: Array<{ end: [number, number, number]; hitPlayer: boolean }>;
 }
 
+type Trail=THREE.Line<THREE.BufferGeometry,THREE.LineBasicMaterial>;
+type Impact=THREE.Mesh<THREE.SphereGeometry,THREE.MeshBasicMaterial>;
 interface EffectEntry {
-  object: THREE.Object3D;
-  life: number;
-  maxLife: number;
+  object:Trail|Impact;
+  life:number;
+  maxLife:number;
 }
 
 export class CombatEffects {
-  private readonly entries: EffectEntry[] = [];
-  private readonly scratchStart = new THREE.Vector3();
-  private readonly scratchEnd = new THREE.Vector3();
+  private readonly entries:EffectEntry[]=[];
+  private readonly trails:Trail[]=[];
+  private readonly impacts:Impact[]=[];
+  private readonly sphere=new THREE.SphereGeometry(0.085,7,6);
 
-  constructor(private readonly scene: THREE.Scene) {}
+  constructor(private readonly scene:THREE.Scene){}
 
-  spawnShot(payload: ShotEffectPayload): void {
-    const weapon = getWeaponDefinition(payload.weaponId);
-    if (!weapon) return;
-    this.scratchStart.set(...payload.start);
+  private newTrail():Trail {
+    const geometry=new THREE.BufferGeometry();
+    geometry.setAttribute('position',new THREE.BufferAttribute(new Float32Array(6),3).setUsage(THREE.DynamicDrawUsage));
+    const line=new THREE.Line(geometry,new THREE.LineBasicMaterial({transparent:true,depthWrite:false}));
+    line.frustumCulled=false;
+    return line;
+  }
 
-    for (const trace of payload.traces) {
-      this.scratchEnd.set(...trace.end);
-      const geometry = new THREE.BufferGeometry().setFromPoints([this.scratchStart, this.scratchEnd]);
-      const material = new THREE.LineBasicMaterial({
-        color: weapon.color,
-        transparent: true,
-        opacity: 0.88,
-        depthWrite: false,
-      });
-      const line = new THREE.Line(geometry, material);
-      line.frustumCulled = false;
+  spawnShot(payload:ShotEffectPayload):void {
+    const weapon=getWeaponDefinition(payload.weaponId);
+    if(!weapon)return;
+    for(const trace of payload.traces){
+      const line=this.trails.pop()??this.newTrail();
+      const position=line.geometry.getAttribute('position');
+      position.setXYZ(0,...payload.start);
+      position.setXYZ(1,...trace.end);
+      position.needsUpdate=true;
+      line.geometry.computeBoundingSphere();
+      line.material.color.setHex(weapon.color);
+      line.material.opacity=.88;
       this.scene.add(line);
-      this.entries.push({ object: line, life: 0.12, maxLife: 0.12 });
-
-      if (trace.hitPlayer) {
-        const impact = new THREE.Mesh(
-          new THREE.SphereGeometry(0.085, 7, 6),
-          new THREE.MeshBasicMaterial({ color: 0xffeed1, transparent: true, opacity: 0.95 }),
-        );
-        impact.position.copy(this.scratchEnd);
+      this.entries.push({object:line,life:.12,maxLife:.12});
+      if(trace.hitPlayer){
+        const impact=this.impacts.pop()??new THREE.Mesh(this.sphere,
+          new THREE.MeshBasicMaterial({color:0xffeed1,transparent:true}));
+        impact.position.set(...trace.end);
+        impact.material.opacity=.95;
         this.scene.add(impact);
-        this.entries.push({ object: impact, life: 0.18, maxLife: 0.18 });
+        this.entries.push({object:impact,life:.18,maxLife:.18});
       }
     }
   }
 
-  update(deltaSeconds: number): void {
-    for (let index = this.entries.length - 1; index >= 0; index -= 1) {
-      const entry = this.entries[index];
-      entry.life -= deltaSeconds;
-      const opacity = Math.max(0, entry.life / entry.maxLife);
-      const material = (entry.object as THREE.Line | THREE.Mesh).material;
-      if (Array.isArray(material)) {
-        for (const item of material) {
-          if ('opacity' in item) item.opacity = opacity;
-        }
-      } else if ('opacity' in material) {
-        material.opacity = opacity;
-      }
-      if (entry.life <= 0) {
-        this.scene.remove(entry.object);
-        const geometry = (entry.object as THREE.Line | THREE.Mesh).geometry;
-        geometry.dispose();
-        if (Array.isArray(material)) material.forEach((item) => item.dispose());
-        else material.dispose();
-        this.entries.splice(index, 1);
-      }
+  update(deltaSeconds:number):void {
+    for(let index=this.entries.length-1;index>=0;index--){
+      const entry=this.entries[index];
+      entry.life-=deltaSeconds;
+      const object=entry.object;
+      object.material.opacity=Math.max(0,entry.life/entry.maxLife);
+      if(entry.life>0)continue;
+      object.removeFromParent();
+      // Cap only the idle pool. Bursts always show all traces and impacts.
+      if(object instanceof THREE.Line){
+        if(this.trails.length<64)this.trails.push(object);
+        else {object.geometry.dispose();object.material.dispose()}
+      }else if(this.impacts.length<32)this.impacts.push(object);
+      else object.material.dispose();
+      this.entries[index]=this.entries[this.entries.length-1];
+      this.entries.pop();
     }
   }
 
-  dispose(): void {
-    for (const entry of this.entries) {
-      this.scene.remove(entry.object);
-      const renderable = entry.object as THREE.Line | THREE.Mesh;
-      renderable.geometry.dispose();
-      if (Array.isArray(renderable.material)) renderable.material.forEach((material) => material.dispose());
-      else renderable.material.dispose();
-    }
-    this.entries.length = 0;
+  dispose():void {
+    this.update(Infinity);
+    for(const line of this.trails){line.geometry.dispose();line.material.dispose()}
+    for(const impact of this.impacts)impact.material.dispose();
+    this.sphere.dispose();
+    this.trails.length=this.impacts.length=0;
   }
 }
