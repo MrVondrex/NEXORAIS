@@ -5,14 +5,11 @@ import * as THREE from 'three';
 import { stepPlayer, type PlayerMotion } from '../../../packages/shared/src/movement.js';
 import { SOLID_BLOCKS } from '../../../packages/shared/src/arena.js';
 import { rayAabbDistance } from '../../../packages/shared/src/combat.js';
-import { createArenaScene } from './game/arena.js';
 import { createAvatar, type AvatarView } from './game/avatar.js';
-import { CombatEffects } from './game/combat-effects.js';
 import { GameAudio } from './game/audio.js';
 import { InputController } from './game/controls.js';
-import { applyGraphicsPreset, type GraphicsPreset } from './game/graphics.js';
+import type { GraphicsPreset } from './game/graphics.js';
 import { clearTrainingProjectiles, createTrainingTargets, damageTrainingTarget, resetTrainingTargets, updateTrainingProjectiles, updateTrainingTargets, type TrainingProjectile } from './game/training.js';
-import { createWeaponView, getWeaponHudName } from './game/weapon-view.js';
 import { connectArena, connectRoomBrowser, type ArenaJoinRequest, type ArenaSession, type MatchSnapshot, type PlayerSnapshot, type RoomBrowserSession } from './net/session.js';
 import { mountUI } from './ui/ui.js';
 import { completeOnlineMatch, completeSkirmish } from './profile/store.js';
@@ -37,14 +34,24 @@ const preset=params.get('potato')==='1'?'potato':saved('quality','auto');
 if([...ui.qualitySelect.options].some(o=>o.value===preset))ui.qualitySelect.value=preset;
 const lowMemory=(navigator as Navigator & {deviceMemory?:number}).deviceMemory;
 const limitedDevice=(navigator.hardwareConcurrency||4)<=2 || (lowMemory??4)<=2;
-const potato=preset==='potato';
+// Device memory is an approximate hint and is not exposed by every browser.
+const schoolPC=!touchMode && ((lowMemory!==undefined && lowMemory<=4) || (navigator.hardwareConcurrency||4)<=4);
+const compactPreset=(quality:string)=>quality==='potato'||(quality==='auto'&&schoolPC);
+const potato=compactPreset(preset);
 const prefersCanvas=(quality:string)=>quality==='potato'||quality==='lite'||(quality==='auto'&&(!touchMode||limitedDevice));
 const liteRequested=prefersCanvas(preset)||params.get('lite')==='1';
 const aa=!touchMode && (preset==='ultra'||preset==='high');
 const webgl2 = liteRequested?null:canvas.getContext('webgl2', { antialias: aa, powerPreference: 'default', failIfMajorPerformanceCaveat:preset==='auto' });
 document.body.classList.toggle('touch-game',touchMode);
 {
-  const renderer = webgl2 ? new THREE.WebGLRenderer({ canvas, context: webgl2, antialias: aa }) : null;
+  // Canvas clients never fetch the WebGL renderer, arena textures or weapon models.
+  const graphics=webgl2 ? await import('./game/graphics.js').catch(error=>{
+    const fallback=new URL(location.href);
+    fallback.searchParams.set('lite','1');
+    location.replace(fallback.href);
+    throw error;
+  }) : null;
+  const renderer = webgl2 && graphics ? new graphics.WebGLRenderer({ canvas, context: webgl2, antialias: aa }) : null;
   const lite=renderer?null:createLite(canvas,potato);
   if(lite){
     ui.qualitySelect.value=prefersCanvas(preset)?preset:'lite';
@@ -57,7 +64,7 @@ document.body.classList.toggle('touch-game',touchMode);
   const applySelectedGraphicsPreset=()=>{
     const {width,height}=arenaSize();
     if(!renderer){lite?.resize(width,height);return 'UYUMLULUK'}
-    const label=applyGraphicsPreset(renderer,ui.qualitySelect.value as GraphicsPreset,maxTextureSize,width,height,reduction);
+    const label=graphics!.applyGraphicsPreset(renderer,ui.qualitySelect.value as GraphicsPreset,maxTextureSize,width,height,reduction);
     if(reduction<1)renderer.shadowMap.enabled=false;
     return label;
   };
@@ -67,18 +74,22 @@ document.body.classList.toggle('touch-game',touchMode);
     renderer.toneMapping=THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure=1.08;
   }
-  const scene = renderer?createArenaScene():new THREE.Scene();
+  const scene = renderer?graphics!.createArenaScene():new THREE.Scene();
   const radar = renderer ? createRadar() : null;
   const camera = new THREE.PerspectiveCamera(78, window.innerWidth / window.innerHeight, 0.08, 180);
   camera.rotation.order = 'YXZ';
   camera.position.set(0, 1.68, 21);
   scene.add(camera);
 
-  const weaponView = lite?.view ?? createWeaponView(camera);
-  const combatEffects = renderer ? new CombatEffects(scene) : null;
+  const weaponView = lite?.view ?? graphics!.createWeaponView(camera);
+  const getWeaponHudName=(id:WeaponId)=>{
+    const weapon=getWeaponDefinition(id);
+    return weapon ? `${weapon.name} // ${weapon.role}` : 'BİLİNMEYEN SİLAH';
+  };
+  const combatEffects = renderer ? new graphics!.CombatEffects(scene) : null;
   const audio = new GameAudio();
   const controls = new InputController(canvas);
-  let unlocked=!touchMode && (params.get('potato')==='1' || !canvas.requestPointerLock);
+  let unlocked=!touchMode && (potato || !canvas.requestPointerLock);
   let edgeTurn=0;
   function freeAimActive(){
     return unlocked && sessionStarted && !buyMenuActive && !menuPaused && !(practiceMode&&trainingFinished);
@@ -111,7 +122,7 @@ document.body.classList.toggle('touch-game',touchMode);
   const peers = new Map<string,Actor>();
   const actors:Actor[]=[];
   const noProjectiles:THREE.Vector3[]=[];
-  const trainingTargets = createTrainingTargets(scene, !!lite);
+  const trainingTargets:ReturnType<typeof createTrainingTargets>=[];
   const trainingProjectiles: TrainingProjectile[] = [];
   const trainingRaycaster = new THREE.Raycaster();
   const clock = new THREE.Timer();
@@ -246,14 +257,20 @@ document.body.classList.toggle('touch-game',touchMode);
     updateTrainingHud();
   };
 
-  let lastRanking = '';
   let spawnPending = true;
   const syncSnapshots = (players: PlayerSnapshot[]): void => {
-    snapshots.clear();
-    for (const player of players) snapshots.set(player.id, player);
-    const ranking = JSON.stringify([session?.sessionId, ...players.map(p => [p.id,p.team,p.kills,p.score])]);
-    if (ranking !== lastRanking) {
-      lastRanking = ranking;
+    // Keep map entries stable and avoid serializing the ranking on every movement patch.
+    let changed=players.length!==snapshots.size;
+    for(const player of players){
+      const before=snapshots.get(player.id);
+      if(!before || before.kills!==player.kills || before.score!==player.score ||
+         before.name!==player.name || before.team!==player.team) changed=true;
+      snapshots.set(player.id,player);
+    }
+    if(changed){
+      if(snapshots.size!==players.length){
+        for(const id of snapshots.keys()) if(!players.some(player=>player.id===id)) snapshots.delete(id);
+      }
       const bots = players.filter(player => player.id.startsWith('bot:')).length;
       ui.setPlayerCount(players.length - bots, bots);
       ui.setLeaderboard(players.map((player) => ({
@@ -498,6 +515,7 @@ document.body.classList.toggle('touch-game',touchMode);
     snapshots.clear();
     for (const avatar of avatars.values()) scene.remove(avatar.root);
     avatars.clear();peers.clear();actors.length=0;
+    if(!trainingTargets.length)trainingTargets.push(...createTrainingTargets(scene, !!lite));
     trainingTargets.forEach((target) => { target.root.visible = true; });
     resetTraining();
     ui.setModeLabel('DUSTLINE-09 / BOT MAÇI');
@@ -585,7 +603,7 @@ document.body.classList.toggle('touch-game',touchMode);
     trainingTargets.forEach((target) => { target.root.visible = false; });
     clearTrainingProjectiles(trainingProjectiles, scene);
     const name = ui.nameInput.value.trim().slice(0, 16) || 'Pilot';
-    lastRanking = '';
+    lastHudSignature = '';
     spawnPending = true;
     activeOnlineMatchRecorded = false;
     ui.setStatus(request.type === 'create' ? 'ODA KURULUYOR…' : request.type === 'join' ? 'ODAYA BAĞLANILIYOR…' : 'MAÇ ARANIYOR', 'connecting');
@@ -677,7 +695,7 @@ document.body.classList.toggle('touch-game',touchMode);
       sessionStarted = true;
       ui.setCreateServerBusy(false);
       ui.setRoomInviteCode(session.roomId);
-      syncSnapshots([...snapshots.values()]);
+      session.flushState();
       const player = localPlayer();
       if (player) {
         ui.setLocalTeam(player.team);
@@ -763,7 +781,7 @@ document.body.classList.toggle('touch-game',touchMode);
   ui.qualitySelect.addEventListener('change', () => {
     const chosen=ui.qualitySelect.value;
     save('quality',chosen);
-    if(prefersCanvas(chosen)!==!!lite || (chosen==='potato')!==potato){
+    if(prefersCanvas(chosen)!==!!lite || compactPreset(chosen)!==potato || params.has('potato')){
       const url=new URL(location.href);url.searchParams.delete('lite');url.searchParams.delete('potato');location.replace(url.href);return;
     }
     reduction=1;slowFrames=0;
@@ -827,7 +845,12 @@ document.body.classList.toggle('touch-game',touchMode);
     }
   };
   document.querySelector('#pause-touch')!.addEventListener('click',pauseGame);
-  document.addEventListener('visibilitychange',()=>{if(document.hidden){controls.clearInput();pauseGame()}});
+  document.addEventListener('visibilitychange',()=>{
+    if(!document.hidden)return;
+    controls.clearInput();
+    session?.sendInput(controls.read());
+    pauseGame();
+  });
   document.addEventListener('fullscreenchange',()=>{if(touchMode&&!document.fullscreenElement)pauseGame()});
   ui.leaveButton.addEventListener('click', () => void leaveSession());
   function bindActionButton(button:HTMLButtonElement, action:()=>void) {
@@ -936,9 +959,14 @@ document.body.classList.toggle('touch-game',touchMode);
   window.addEventListener('resize',resizeGame);
   window.visualViewport?.addEventListener('resize',resizeGame);
   screen.orientation?.addEventListener?.('change',()=>requestAnimationFrame(resizeGame));
+  let nextIdleInput=0;
   inputTimer = window.setInterval(() => {
-    if (!session) return;
-    if(menuPaused||buyMenuActive||document.hidden)controls.clearInput();
+    if (!session || document.hidden) return;
+    if(menuPaused||buyMenuActive){
+      if(performance.now()<nextIdleInput)return;
+      controls.clearInput();
+      nextIdleInput=performance.now()+500;
+    } else nextIdleInput=0;
     const input = controls.read();
     input.yaw += recoilYawOffset;
     input.pitch = Math.max(-1.18, Math.min(1.18, input.pitch + recoilPitchOffset));
@@ -951,7 +979,11 @@ document.body.classList.toggle('touch-game',touchMode);
     clock.update();
     // The opaque command deck covers the world. Keep time in sync while idle.
     if (!sessionStarted) return;
-    if((menuPaused&&practiceMode)||document.hidden)return;
+    if(document.hidden)return;
+    if(menuPaused){
+      session?.flushState();
+      return;
+    }
     const delta = Math.min(clock.getDelta(), 0.05);
     if(freeAimActive()) controls.yaw -= edgeTurn*delta*2.3;
     else edgeTurn=0;
@@ -1176,10 +1208,21 @@ document.body.classList.toggle('touch-game',touchMode);
   else {
     let nextFrame=0, sampleStart=0, frameCount=0;
     let slowSamples=0, recovered=0, previousTime=0, lastStall=-Infinity;
-    let targetInterval=1000/(touchMode||potato||limitedDevice ? 30 : 60);
+    const ceiling=touchMode?30:potato?40:60;
+    let targetInterval=1000/ceiling, wasIdle=true;
     const tick=(time:number)=>{
-      if (time+0.5>=nextFrame) {
-        nextFrame=time-nextFrame>targetInterval ? time+targetInterval : nextFrame+targetInterval;
+      const idle=document.hidden||menuPaused||!sessionStarted;
+      if(wasIdle!==idle){
+        nextFrame=time;
+        slowSamples=recovered=0;
+        wasIdle=idle;
+      }
+      if(time+0.5>=nextFrame){
+        if(idle){
+          nextFrame=time+200;
+        } else {
+          nextFrame=time-nextFrame>targetInterval ? time+targetInterval : nextFrame+targetInterval;
+        }
         // Some browser/driver combinations stall when the cursor is re-centered.
         // Release capture only after repeated severe stalls during active play.
         if(sessionStarted && !menuPaused && !buyMenuActive && !document.hidden &&
@@ -1188,7 +1231,7 @@ document.body.classList.toggle('touch-game',touchMode);
           lastStall=time;
         }
         previousTime=time;
-        if (document.hidden || !sessionStarted || menuPaused) {
+        if (idle) {
           previousTime=0; lastStall=-Infinity;
           frameCount=0; sampleStart=0;
         } else if(!sampleStart) {
@@ -1199,11 +1242,18 @@ document.body.classList.toggle('touch-game',touchMode);
             const measured=frameCount*1000/(time-sampleStart);
             lite?.tune(measured,targetInterval);
             // Do not try to catch up missed frames on a saturated CPU.
-            if(measured<42 && targetInterval<30) targetInterval=1000/30;
-            slowSamples=measured<19?slowSamples+1:0;
-            recovered=measured>=19.5?recovered+1:0;
-            if(slowSamples>=2)targetInterval=1000/20;
-            if(recovered>=4 && targetInterval>40)targetInterval=1000/30;
+            const current=Math.round(1000/targetInterval);
+            slowSamples=measured<current*.79?slowSamples+1:0;
+            recovered=measured>=current*.96?recovered+1:0;
+            // Drop detail before dropping the cap. Only try a higher rate after
+            // sustained recovery so slower PCs do not oscillate between rates.
+            if(slowSamples>=2 && current>20){
+              targetInterval=1000/(current>40?40:current>30?30:20);
+              slowSamples=recovered=0;
+            } else if(recovered>=6 && current<ceiling){
+              targetInterval=1000/Math.min(ceiling,current<30?30:current<40?40:60);
+              slowSamples=recovered=0;
+            }
             sampleStart=time;frameCount=0;
           }
         }
