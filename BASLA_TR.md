@@ -24,10 +24,11 @@ Yürürken ateş, zıplama, atılma, doldurma ve silah değiştirme tuşlarını
 ## Bilgisayar ve düşük donanım
 
 - WASD hareket, fare bakış, Boşluk zıplama, Shift atılma, R dolum, B market, Tab skor, H sade ekran, Esc menü.
-- **Ayarlar → Grafik kalitesi → Çok Düşük · İşlemci** ile WebGL açılmaz. 16:9 ekranda iç çözünürlük en fazla 480 × 270, hedef 30 kare/sn. Yük altında çözünürlük ve kare hızı hedefi düşer. Menü açılmıyorsa oyun adresinin sonuna `?potato=1` ekle. Bu bağlantı fare kilidini de kapatır. Kayıtlı grafik seçimini kalıcı olarak değiştirmez.
+- **Ayarlar → Grafik kalitesi → Çok Düşük · İşlemci** ile WebGL açılmaz. 16:9 ekranda iç çözünürlük en fazla 480 × 270, bilgisayarda hedef 40 kare/sn, mobilde 30 kare/sn. Yük altında çözünürlük ve kare hızı hedefi düşer. Menü açılmıyorsa oyun adresinin sonuna `?potato=1` ekle. Bu mod bilgisayarda fare kilidi kapalı başlar. Kayıtlı grafik seçimini kalıcı olarak değiştirmez.
 - **M** fare kilidini açar veya kapatır. Kilit kapalıyken fareyi ekranın sol veya sağ kenarında tutarak dönmeye devam edebilirsin. Alt tuşunu basılı tutarak fareyi bakış yönünü değiştirmeden ortalayabilirsin. Canvas modunda arka arkaya ağır takılma olursa kilit otomatik bırakılır.
 - Bilgisayarda **Otomatik** ve **Uyumluluk · Canvas** modları görüntüyü işlemciyle çizer. Hıza göre çözünürlük değişir. Ek ayrıntılar için WebGL 2 destekleyen bilgisayarda Düşük veya Yüksek seçebilirsin.
-- PC2 istemcisi 0.12.0 sunucusuyla uyumludur. Çevrimiçi maçlarda tarayıcı son oyuncu konumlarını her çizimde en fazla bir kez okur. Saldırı, hasar ve satın alma mesajları ayrı işlenir.
+- **Otomatik** modda tarayıcı en fazla 4 GB bellek veya en fazla 4 mantıksal işlemci bildirirse bilgisayarda Çok Düşük profili kullanılır. Algılanmazsa Çok Düşük seçebilirsin. WebGL kodu bu profilde yüklenmez. Sekme gizlendiğinde çizim durur. Çevrimiçi oda devam eder. Tarayıcı ve diğer sekmelerin bellek kullanımı için kesin sınır konulamaz.
+- PC3 istemcisi 0.12.0 sunucusuyla uyumludur. Çevrimiçi maçlarda tarayıcı son oyuncu konumlarını her çizimde en fazla bir kez okur. Saldırı, hasar ve satın alma mesajları ayrı işlenir.
 - Yedi enerji silahına 1–7 tuşlarıyla erişebilirsin. Yankı (6) çift dalga, Kutup (7) kristal ışık atımı kullanır. Bot maçında hepsi açıktır. Çevrimiçi turda Pulsar ve satın aldığın bir özel silah kullanılabilir.
 - Her eleme en fazla 12 can ve kullanılan silahın şarjör kapasitesinin dörtte biri kadar yedek enerji verir. Kesirli miktar yukarı yuvarlanır. Can 100 ve yedek enerji kendi kapasitesi ile sınırlıdır.
 
